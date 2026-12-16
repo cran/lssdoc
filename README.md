@@ -22,36 +22,42 @@ License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](https://
 downloads](https://cranlogs.r-pkg.org/badges/grand-total/lssdoc)](https://CRAN.R-project.org/package=lssdoc)
 <!-- badges: end -->
 
-**lssdoc** turns a LimeSurvey `.lss` export into a polished Word
-(`.docx`) or PDF questionnaire document for anyone working with a
-LimeSurvey survey: researchers, survey methodologists, ethics
-committees, translators and reviewers. It renders the questionnaire
-content side by side in up to four languages, runs an automated
-integrity audit, and produces a layout that reads as a published
-instrument – not a developer dump.
+**lssdoc** turns a LimeSurvey `.lss` export into Word (`.docx`) or PDF
+documents. It is meant for the researchers and survey methodologists who
+build questionnaires. The documents it produces can go as they are to
+ethics committees, translators and reviewers. There are two of them.
 
-It also works the other way around. Write a questionnaire in a Word
-form, or describe it in R, and lssdoc writes the `.lss` file you import
-into LimeSurvey – so the people who design a questionnaire never have to
-build it by hand in a web interface.
+The **questionnaire** shows the survey as a respondent reads it, in one
+language: each question with its number, its text and its answer
+options, one per line.
 
-Two output templates:
+<img src="man/figures/questionnaire.png" alt="Questionnaire layout: the first page of the demo survey, with the title, the legend, the table of contents, the welcome text and the consent, then the first questions, each with its number, its text, its answer options and the LimeSurvey codes in small gray type" width="100%" />
+
+The **documentation** gives every question in full, in up to four
+languages side by side: its variable, its type, its filter, its
+validation rules, its default value and its attributes. It also runs an
+automated integrity audit. It comes in two templates:
 
 - **`"cards"`** – one detached block per item (meta table + question
-  table), stacked vertically. Closest to the printed questionnaire a
-  respondent would see.
+  table), stacked vertically.
 
-  <img src="man/figures/template_cards.png" alt="Cards layout: one card per question stacked vertically, English and French side by side -- a free-text Other field, a single-choice-with-comment question showing its labelled answer scale and paired comment row, then a new section heading and the next single-choice question" width="100%" />
+  <img src="man/figures/template_cards.png" alt="Cards layout: one card per question, stacked, with English and French side by side. The page opens on the heading of a group, with the condition set on the group and its name in both languages. Two single-choice questions follow with their answer codes, each with a Filter cell that repeats that condition, then the start of a row of an array" width="100%" />
 
 - **`"table"`** – one dense table covering the whole document: every
   variable is one tinted *Question* row carrying its metadata, followed
-  by one or more white *Value* rows holding the answer codes and their
+  by white rows that give its settings (a suffix, a validation rule, the
+  order of the answers, a default value) and its answer codes with their
   labels per language. Group banners (with their description, when
   present), welcome text, survey description and end text become
   labelled rows of the same table so the document reads as a single
   artifact.
 
-  <img src="man/figures/template_table.png" alt="Table layout: one variable per row with English and French columns -- a yes/no single choice, two Number variables, a computed variable, a display item, a multiple-choice question expanded into one row per option with its free-text Other, and a single-choice answer scale; the column header repeats automatically at the top of each new page" width="100%" />
+  <img src="man/figures/template_table.png" alt="Table layout: one variable per row, with English and French columns. The page shows two single-choice questions, a date, two numbers with their suffix and their validation rule, a computed variable hidden from respondents with its formula, a display item and a multiple choice with one numbered row per option. The column header repeats at the top of each page" width="100%" />
+
+lssdoc also works the other way around. Write a questionnaire in a Word
+form, or describe it in R, and lssdoc writes the `.lss` file you import
+into LimeSurvey – so the people who design a questionnaire never have to
+build it by hand in a web interface.
 
 Other things lssdoc takes care of for you:
 
@@ -63,15 +69,17 @@ Other things lssdoc takes care of for you:
   FR/DE questionnaire and switch the document scaffolding to English (or
   vice versa) with a single argument.
 - **Variable-centric compound rendering, matching the data file.** Every
-  response variable is documented under the exact column name of the
-  LimeSurvey **CSV / Excel export**, so the variable index lines up with
-  the raw data file column for column: arrays and multiple choice as
-  `parent[subq]` / `parent[other]`, dual-scale arrays split into one
-  block per scale (`parent[subq][1]`), two-dimensional arrays as the row
-  x column cross-product (`parent[row_col]`), ranking expanded into one
-  column per position (`parent[answerid]`), and list-with-comment into
-  `parent[_Ccomment]`. Pass `variable_names = "underscore"` for the
-  Expression Manager / SPSS / Stata code form (`parent_subq`) instead.
+  response variable is documented under the column name of the
+  LimeSurvey 7.14.0 **CSV / Excel export**, so the variable index lines
+  up with the raw data file column for column: arrays and multiple
+  choice as `parent[subq]` / `parent[other]`, dual-scale arrays split
+  into one block per scale (`parent[subq][1]`), two-dimensional arrays
+  as the row x column cross-product (`parent[row_col]`), ranking
+  expanded into one column per rank (`parent[1]`), list-with-comment
+  into `parent[comment]`, and the comment of each option of a multiple
+  choice with comments as `parent[subqcomment]`. Pass
+  `variable_names = "underscore"` for the Expression Manager / SPSS /
+  Stata code form (`parent_subq`) instead.
 - **Methodological type labels.** UI distinctions like “List (radio)” vs
   “List (dropdown)” collapse into “Single choice”, because the response
   semantics are identical and the actual codes appear in the Value
@@ -80,8 +88,8 @@ Other things lssdoc takes care of for you:
 - **Automated audit.** Missing translations, duplicate codes, forward
   references in routing filters, array-scale inconsistencies, orphan
   structural references, types missing their required options or
-  subquestions – all flagged inline on the rendered item and, when you
-  ask for it, in a dedicated section. No AI; rule-based and reviewable.
+  subquestions – all listed in an audit section of the document. No AI;
+  rule-based and reviewable.
 - **Local-only processing.** No network calls, no third-party services.
   The questionnaire content never leaves the machine where R runs.
 
@@ -129,7 +137,8 @@ Reading, auditing and rendering:
 |----|----|
 | `read_lss(file)` | Parse a `.lss` into a structured `lss` object. |
 | `audit_lss(input)` | Inspect a survey for anomalies; returns an `lss_audit` object with a `print()` method. |
-| `render_questionnaire(input, output, ...)` | Render the full questionnaire to a Word or PDF document. |
+| `render_questionnaire(input, output, ...)` | Render the questionnaire as it reads, in one language, to a Word or PDF document. |
+| `render_documentation(input, output, ...)` | Render the full documentation of the survey to a Word or PDF document. |
 | `render_audit(input, output, ...)` | Render the audit findings alone to a Word or PDF document. |
 
 Writing a questionnaire (experimental):
@@ -144,29 +153,57 @@ Writing a questionnaire (experimental):
 | `write_form_docx(x, path, lang)` | Render a specification, or an existing survey, as the form. |
 | `write_lss(spec, file)` | Write a specification as an importable `.lss` file. |
 
-`audit_lss()`, `render_questionnaire()` and `render_audit()` accept
-`input` as either a path to a `.lss` file or a pre-parsed `lss` object.
-The output format for the two renderers is inferred from the extension
-of `output` (`.docx` or `.pdf`).
+`audit_lss()` and the three `render_*()` functions accept `input` as
+either a path to a `.lss` file or a pre-parsed `lss` object. The output
+format of the renderers is inferred from the extension of `output`
+(`.docx` or `.pdf`).
 
-### A one-line pipeline
+### One line per document
 
 ``` r
 library(lssdoc)
 
-# Parse the .lss and render the Word document in a single call.
-render_questionnaire("survey.lss", "review.docx")
+# The questionnaire as it reads, in the base language of the survey
+render_questionnaire("survey.lss", "questionnaire.docx")
+
+# Its full documentation, all languages side by side
+render_documentation("survey.lss", "documentation.docx")
 ```
 
-The output uses the `"cards"` template by default, with `chrome_lang`
-following the survey’s primary content language. Open `review.docx` in
-Word, click **Yes** when prompted to update fields (page numbers and the
-table of contents).
+Each call parses the `.lss` and writes the Word document. The
+documentation uses the `"cards"` template by default, with `chrome_lang`
+following the survey’s primary content language. Open
+`documentation.docx` in Word and click **Yes** when prompted to update
+fields (page numbers and the table of contents). The questionnaire opens
+without that prompt.
+
+### The questionnaire, one language at a time
+
+``` r
+lss <- read_lss("survey.lss")
+
+# One file per language
+render_questionnaire(lss, "questionnaire_fr.docx", language = "fr")
+render_questionnaire(lss, "questionnaire_de.docx", language = "de")
+
+# The copy a respondent reads: no codes, no hidden questions
+render_questionnaire(lss, "respondent_fr.docx", language = "fr",
+                     show_codes = FALSE)
+
+# Swiss French for Word's spelling checker and hyphenation
+render_questionnaire(lss, "questionnaire_fr.docx", language = "fr",
+                     proofing_lang = "fr-CH")
+```
+
+The codes of LimeSurvey are printed in small gray type next to what they
+name. The code of a question is the name of its variable. The question
+numbers are those of the documentation, so “question 12” is the same
+question in both documents.
 
 ### Table layout
 
 ``` r
-render_questionnaire(
+render_documentation(
   "survey.lss",
   "review.docx",
   languages   = c("en", "fr"),
@@ -175,25 +212,25 @@ render_questionnaire(
 )
 ```
 
-`languages` controls which content columns appear and in which order;
-the first one is the primary language used for the table of contents and
-group headings. `chrome_lang` is independent of `languages`: keep
-`chrome_lang = "en"` to get English column headers and row labels even
-if your survey content runs in French and German – pass
-`chrome_lang = "fr"` (or `"de"` / `"es"` / `"it"`) when you want the
-scaffolding to follow the content.
+`languages` controls which content columns appear and in which order. A
+group heading and its entry in the table of contents print the name of
+the group in the first of these languages that has one. `chrome_lang` is
+independent of `languages`: keep `chrome_lang = "en"` to get English
+column headers and row labels even if your survey content runs in French
+and German – pass `chrome_lang = "fr"` (or `"de"` / `"es"` / `"it"`)
+when you want the scaffolding to follow the content.
 
 ### Ethics committee submission
 
 ``` r
-render_questionnaire(
+render_documentation(
   "survey.lss",
   "ethics_review.docx",
   languages              = c("en", "fr"),
   template               = "table",
   chrome_lang            = "en",
-  show_privacy_settings  = TRUE,   # anonymized / save partial / IP / referrer / timestamp
-  show_admin_settings    = TRUE,   # alias / end URL / active
+  show_privacy_settings  = TRUE,   # anonymized / save and resume / timestamp / IP / referrer
+  show_admin_settings    = TRUE,   # alias / end URL and its description
   authors = list(
     list(name        = "Jane Doe",
          affiliation = "HESAV",
@@ -213,10 +250,10 @@ The cover page picks up the authors block (with clickable ORCID
 hyperlinks), the description (with URLs auto-detected and made
 clickable), and the privacy / admin settings rows in the metadata table.
 
-### Minimal questionnaire – just the variables
+### Just the variables
 
 ``` r
-render_questionnaire(
+render_documentation(
   "survey.lss",
   "minimal.docx",
   template         = "table",
@@ -242,8 +279,9 @@ lss   <- read_lss("survey.lss")
 audit <- audit_lss(lss)
 print(audit)  # console summary of flagged anomalies
 
-render_questionnaire(lss, "review_en.docx", languages = "en")
-render_questionnaire(lss, "review_fr.docx", languages = "fr")
+render_questionnaire(lss, "questionnaire_en.docx", language = "en")
+render_questionnaire(lss, "questionnaire_fr.docx", language = "fr")
+render_documentation(lss, "documentation.docx")
 render_audit(lss, "qa_followup.docx")
 ```
 
@@ -274,7 +312,8 @@ audit_lss(read_lss(demo))
 # Same call, just pass a .pdf path. The package writes the .docx
 # into a temp file and converts it locally via LibreOffice
 # (must be installed and on PATH).
-render_questionnaire("survey.lss", "review.pdf", template = "table")
+render_questionnaire("survey.lss", "questionnaire.pdf")
+render_documentation("survey.lss", "documentation.pdf", template = "table")
 render_audit("survey.lss", "qa.pdf")
 ```
 
@@ -324,7 +363,7 @@ Run `citation("lssdoc")` for the up-to-date citation, or cite as:
     Tawfik A (2026). _lssdoc: 'LimeSurvey' '.lss' Questionnaires to and
     from Word Documents_. doi:10.32614/CRAN.package.lssdoc
     <https://doi.org/10.32614/CRAN.package.lssdoc>. R package version
-    0.3.0, <https://CRAN.R-project.org/package=lssdoc>.
+    0.4.0, <https://CRAN.R-project.org/package=lssdoc>.
 
 ## License
 

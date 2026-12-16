@@ -6,6 +6,7 @@
       Question
       Type
       Obligatoire
+      Chiffré
       Filtre
       Libellé
       Aide
@@ -13,5 +14,5 @@
       Exclusif
       Réponses min.
       Réponses max.
-      Position de « Autre »
+      Position de « Autre »
 

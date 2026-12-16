@@ -80,25 +80,24 @@ test_that("a multiple-choice question with a real exclude_all_others renders its
   lss$question_attributes <- qa
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
-  render_questionnaire(lss, out, template = "cards", languages = LL,
+  render_documentation(lss, out, template = "cards", languages = LL,
                        chrome_lang = "en")
   expect_true(file.exists(out))
 })
 
-# ---- cover page: alias / active / privacy settings + description URL -----
+# ---- cover page: alias / privacy settings + description URL ---------------
 
 test_that("the cover renders optional survey metadata and privacy settings", {
   skip_on_cran()
   skip_if_not_installed("officer"); skip_if_not_installed("flextable")
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  lss <- lss_cached(path)
-  # Inject an alias (language settings) and an 'active' flag (surveys).
+  lss <- small_lss(LL)
+  # Inject an alias (language settings).
   lss$survey_language_settings$surveyls_alias <- "demo-alias"
-  lss$surveys$active <- "Y"
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
-  render_questionnaire(
+  render_documentation(
     lss, out, template = "cards", languages = LL, chrome_lang = "en",
     show_privacy_settings = TRUE,
     description = "Protocol at https://example.org/study and more text.")
@@ -120,7 +119,7 @@ test_that("a quota with a localized name and message renders its rows", {
   lss$quota_languagesettings <- qls
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
-  render_questionnaire(lss, out, template = "cards", languages = LL,
+  render_documentation(lss, out, template = "cards", languages = LL,
                        chrome_lang = "en", show_quotas = TRUE)
   expect_true(file.exists(out))
 })

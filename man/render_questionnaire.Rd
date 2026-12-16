@@ -2,407 +2,234 @@
 % Please edit documentation in R/render_questionnaire.R
 \name{render_questionnaire}
 \alias{render_questionnaire}
-\title{Render a LimeSurvey questionnaire to a Word or PDF document}
+\title{Render a LimeSurvey questionnaire as it reads, to Word or PDF}
 \usage{
 render_questionnaire(
   input,
   output,
-  languages = NULL,
-  template = c("cards", "table"),
-  layout = c("auto", "side-by-side", "stacked"),
-  show_audit = TRUE,
+  language = NULL,
+  show_codes = TRUE,
+  show_hidden = show_codes,
   show_help = TRUE,
-  show_attrs = c("prefix", "suffix", "other_replace_text", "validation"),
-  show_technical_attrs = FALSE,
-  page_format = c("auto", "A4-portrait", "A4-landscape", "A3"),
+  show_group_description = TRUE,
   show_toc = TRUE,
-  show_index = TRUE,
-  show_quotas = TRUE,
-  show_header_title = TRUE,
-  show_source = TRUE,
-  show_item_heading = FALSE,
-  show_raw_filter = FALSE,
-  show_groups = TRUE,
-  show_welcome = TRUE,
-  show_endtext = TRUE,
   show_description = TRUE,
+  show_welcome = TRUE,
   show_consent = TRUE,
-  show_privacy_settings = FALSE,
-  show_admin_settings = FALSE,
+  show_endtext = TRUE,
+  show_quotas = show_codes,
+  max_options = 12L,
   title = NULL,
+  subtitle = NULL,
   logo = NULL,
   logo_width = 1.5,
   logo_height = 0.75,
   font = NULL,
   font_code = NULL,
   colors = NULL,
-  authors = NULL,
-  description = NULL,
   chrome_lang = NULL,
-  variable_names = c("brackets", "underscore"),
-  base_size = 10L
+  proofing_lang = NULL,
+  base_size = 10L,
+  toc_page_numbers = FALSE,
+  ...
 )
 }
 \arguments{
-\item{input}{Either a path to a \code{.lss} file (character string) or a
-pre-parsed \code{lss} object returned by \code{\link[=read_lss]{read_lss()}}. Passing a path
-parses it on the fly. Passing an \code{lss} object avoids re-parsing
-when the same survey is rendered with different options (e.g.
-multiple language subsets) in the same session.}
+\item{input}{Either a path to a \code{.lss} file or an \code{lss} object returned
+by \code{\link[=read_lss]{read_lss()}}.}
 
-\item{output}{Character. Path to the file to create. The extension
-determines the output format: \code{.docx} writes a Word document
-directly, \code{.pdf} writes a Word document into a temporary location
-and converts it locally via LibreOffice (or Word, on Windows).
-Any other extension is rejected with \code{lssdoc_bad_output_ext}.}
+\item{output}{Path of the file to create. The extension sets the
+format, as in \code{\link[=render_documentation]{render_documentation()}}: \code{.docx} writes a Word
+document, \code{.pdf} converts that document locally with LibreOffice (or
+Word, on Windows).}
 
-\item{languages}{Character vector of language codes to display,
-\strong{in the order they will appear as columns}. \code{NULL} (default)
-keeps all languages found in the \code{.lss} file in the order of the
-\verb{<languages>} section. Acts both as a subset filter and an
-ordering: e.g. \code{c("en", "fr")} puts English first, \code{c("fr", "en")}
-puts French first. \code{languages[1]} is treated as the primary
-language (TOC entries, group fallback). Requesting a language
-absent from the survey is an error (\code{lssdoc_unknown_language}).}
+\item{language}{Language code of the questionnaire to render, one only.
+\code{NULL} (default) takes the base language of the survey. A survey in
+three languages gives three calls and three files. To see languages
+side by side, use \code{\link[=render_documentation]{render_documentation()}}. A text that has no
+translation in \code{language} is printed in the base language and marked
+as not translated, and a warning lists the elements concerned.}
 
-\item{template}{Output style. One of \code{"cards"} (the default) or
-\code{"table"}.
-\itemize{
-\item \code{"cards"} renders one detached pair of tables per item (meta
-table + item table), stacked vertically, with content
-languages displayed side-by-side in the item table.
-\item \code{"table"} renders a single dense table covering the whole
-document: every variable is one tinted Question row carrying
-\code{No | Variable | Type | Mand. | Filter}, followed by one or
-more white Value rows. Group banners (and a group's
-description, when the author wrote one) become section rows;
-the column header repeats on every page. The body font
-steps down for three or four languages so the columns stay
-within the portrait content width.
-}}
+\item{show_codes}{Logical. If \code{TRUE} (default), print the codes of
+LimeSurvey in small gray type: the code of each question, which is
+the name of its variable, the code of each subquestion and of each
+answer option, and the conditions under which a group, a question or
+a subquestion is shown, which are written with those codes
+(\verb{if Q11 = 2}). The formula of a computed question and the array
+filters of a question come with them. \code{FALSE} removes them all.}
 
-\item{layout}{Reserved for future use. Currently \code{"auto"} only.}
+\item{show_hidden}{Logical. Whether to print the questions that
+LimeSurvey hides from respondents (attribute \code{hidden}). Each takes
+one line, without a number. Defaults to \code{show_codes}, so that
+\code{show_codes = FALSE} alone gives the copy a respondent reads.}
 
-\item{show_audit}{Logical. If \code{TRUE} (default), include an audit
-summary section near the top and inline markers on questions
-that carry findings. Set to \code{FALSE} for a clean reading copy.}
+\item{show_help}{Logical. If \code{TRUE} (default), print the help text of a
+question under its text, followed by the message of its validation
+equation when the question has one. LimeSurvey shows that message
+only with the equation.}
 
-\item{show_help}{Logical. If \code{TRUE} (default), include question
-help texts under the question text.}
+\item{show_group_description}{Logical. If \code{TRUE} (default), print the
+description of a group under its heading.}
 
-\item{show_attrs}{Character vector of question attributes to surface
-under the question text when present. Default keeps the attributes
-that change how respondents see the item: \code{"prefix"}, \code{"suffix"},
-\code{"other_replace_text"}, \code{"validation"}. Add \code{"exclude_all_others"}
-or \code{"exclude_all_others_auto"} to also surface the row-level
-exclusivity flags (debug-style). Pass \code{character(0)} to hide all.}
+\item{show_toc}{Logical. If \code{TRUE} (default), print a table of contents
+of the groups under the title, each group with the numbers of its
+questions. It is skipped when the survey has fewer than two groups.}
 
-\item{show_technical_attrs}{Logical. If \code{TRUE}, include technical
-attributes such as \code{answer_order} and \verb{location_*}. \code{FALSE} (the
-default) hides them.}
+\item{show_description, show_welcome, show_consent, show_endtext}{Logical,
+all \code{TRUE} by default. The texts a respondent reads before the first
+question and after the last one: the description of the survey, its
+welcome text, its privacy notice with the label of the consent
+checkbox, and its end text.}
 
-\item{page_format}{Page format. One of \code{"auto"} (the default),
-\code{"A4-portrait"}, \code{"A4-landscape"}, or \code{"A3"}. \code{"auto"} is
-template-aware and never follows the language count (four languages
-fit on A4 portrait): the \code{"cards"} template gets A4 portrait, while
-the dense \code{"table"} template gets A4 landscape, which it needs to
-stay readable. Pass an explicit value to override; selecting a wider
-page makes every panel (meta table, item table, audit/quota tables
-and the dense table) expand automatically to fill the
-content width, in both templates.}
+\item{show_quotas}{Logical. Whether to end the document with the quotas
+of the survey: for each quota its condition, its limit, what happens
+when it is full and the message the respondent then reads. Defaults to
+\code{show_codes}, because a quota is written with the codes. A survey
+without quota gets no section.}
 
-\item{show_toc}{Logical. If \code{TRUE} (default), include a table of
-contents listing the groups (skipped automatically when the
-survey has fewer than two groups). For per-variable navigation,
-use \code{show_index}.}
+\item{max_options}{Number of answer options a long list is cut down to,
+\code{12} by default, which keeps a scale from 0 to 10 with a "does not
+apply" option complete. An abridged list keeps half of these options
+from its start and half from its end, around an ellipsis, and gives
+the total. A list is abridged only when that makes it shorter, so a
+list of \code{max_options + 1} options is still printed in full. \code{Inf}
+never abridges. The rows of an array are always printed in full.}
 
-\item{show_index}{Logical. If \code{TRUE} (default), append a variable
-index at the end of the document listing every item code with
-its number, sorted alphabetically.}
+\item{title}{Title of the document. \code{NULL} (default) takes the title of
+the survey in \code{language}.}
 
-\item{show_quotas}{Logical. If \code{TRUE} (default), append a quotas
-section (after the end text, before the variable index) listing
-each sampling quota: its localized name, status (active, limit and
-action when full), the membership condition resolved to question
-codes and answer labels, and the localized "quota full" message.
-Skipped when the survey defines no quotas.}
+\item{subtitle}{Line printed under the title. \code{NULL} (default) prints
+"Questionnaire" in the chrome language. The \code{.lss} file stores no
+subtitle.}
 
-\item{show_header_title}{Logical. If \code{TRUE} (default), show the
-survey title at the top right of every page (one line per
-displayed language, truncated to 80 characters). \code{FALSE} keeps
-only the \code{X/Y} page counter at the bottom right.}
+\item{logo}{Optional path to a PNG or JPEG image printed above the
+title. The \code{.lss} file embeds no logo.}
 
-\item{show_source}{Logical. If \code{TRUE} (default), show the
-\strong{Source file} name and \strong{Survey ID} rows in the cover
-metadata table. Pass \code{FALSE} to hide both (e.g. when sharing
-without exposing the LimeSurvey internals).}
+\item{logo_width, logo_height}{Size of the logo in inches, \code{1.5} and
+\code{0.75} by default.}
 
-\item{show_item_heading}{Logical. If \code{FALSE} (the default), the
-meta table starts each item directly, for a compact layout. If
-\code{TRUE}, a bold \code{"N. variable"} heading is added above each item
-for scroll-time navigation.}
+\item{font, font_code}{Body font and font of the codes. \code{NULL} (default)
+keeps Calibri and Consolas, as in \code{\link[=render_documentation]{render_documentation()}}.}
 
-\item{show_raw_filter}{Logical. If \code{FALSE} (the default), the
-Filter cell shows only the human-readable form (e.g.
-\code{Q1 = 1}) -- editorial style, matching ESS / MOSAiCH /
-GESIS conventions. Set to \code{TRUE} to also surface the raw
-LimeSurvey relevance expression underneath in small italic
-gray (e.g. \code{!is_empty(Q1.NAOK) && (Q1.NAOK == 1)}), useful for
-QA cross-checks. The raw form is always shown when the plain
-form could not be simplified.}
+\item{colors}{Optional named list of hex colors, with the names
+\code{\link[=render_documentation]{render_documentation()}} accepts. This document uses \code{"primary"} for
+its title, its headings and the question numbers, \code{"accent"} for the
+links of the table of contents, \code{"text"} for what is asked and
+\code{"muted"} for the codes.}
 
-\item{show_groups}{Logical. If \code{TRUE} (default), show the group
-banners (cards layout) or group rows (table layout). Pass
-\code{FALSE} to flatten the document into a single sequence of items
-with no section breaks (useful when groups exist only as
-internal organization).}
+\item{chrome_lang}{Language of the labels the document adds, such as
+"Answer:", "For each row:" and the legend: one of \code{"en"}, \code{"fr"},
+\code{"de"}, \code{"es"}, \code{"it"}. \code{NULL} (default) follows \code{language} when it
+is one of them and falls back to \code{"en"}. With \code{language = "de"} and
+\code{chrome_lang = "fr"} the questions are in German and the labels in
+French.}
 
-\item{show_welcome}{Logical. If \code{TRUE} (default), include the
-survey's multilingual welcome text (\code{surveyls_welcometext}) as
-a side-by-side block (cards) or embedded row (table).}
+\item{proofing_lang}{Language declared to Word for its spelling checker
+and its hyphenation, as a tag such as \code{"fr-CH"} or \code{"de-CH"}. \code{NULL}
+(default) derives it from \code{language}: \code{fr} gives \code{fr-FR}.}
 
-\item{show_endtext}{Logical. If \code{TRUE} (default), include the
-survey's multilingual end text (\code{surveyls_endtext}). Same
-treatment as \code{show_welcome}.}
+\item{base_size}{Size of the question text in points, \code{10} by default.
+Every other size follows from it. Accepted range: 7 to 16.}
 
-\item{show_description}{Logical. If \code{TRUE} (default), include the
-survey's multilingual description (\code{surveyls_description}) --
-the "what this survey is about" intro that LimeSurvey shows
-above the welcome text on the landing page.}
+\item{toc_page_numbers}{Logical. If \code{TRUE}, each entry of the table of
+contents ends with its page number, after a dot leader. Word fills
+in the numbers when it updates the fields of the document, which it
+offers to do on opening. LibreOffice computes them when it lays out
+the document, so a PDF has them. Default \code{FALSE}.}
 
-\item{show_consent}{Logical. If \code{TRUE} (default), render a data
-protection and consent block in the front matter (before the
-welcome text): the survey's privacy policy notice
-(\code{surveyls_policy_notice}) and its consent checkbox label
-(\code{surveyls_policy_notice_label}), side by side across languages,
-with the checkbox drawn as an empty box. Skipped when the survey
-turns the policy notice off or carries no notice text.}
-
-\item{show_privacy_settings}{Logical. If \code{FALSE} (the default),
-omit the survey-level privacy / tracking flags from the cover.
-Set to \code{TRUE} to surface \code{anonymized}, \code{save} partial,
-\code{datestamp}, \code{ipaddr}, and \code{refurl} rows -- useful for ethics
-committee submissions.}
-
-\item{show_admin_settings}{Logical. If \code{FALSE} (the default),
-omit the survey-level administrative settings. Set to \code{TRUE}
-to surface \code{alias}, end URL with description, and \code{active}
-flag rows.}
-
-\item{title}{Optional override of the survey title shown on the
-cover and the top-right header. \code{NULL} (default) uses the
-per-language titles from the \code{.lss} survey settings. Pass a
-single string to use the same title in every displayed
-language, or a named character vector keyed by language code
-(e.g. \code{c(fr = "Mon titre", de = "Mein Titel")}) for per-language
-overrides.}
-
-\item{logo}{Optional path (character) to a PNG or JPEG image
-displayed at the top of the cover page. \code{NULL} (default) keeps
-the cover logo-free, matching the neutral style of
-survey-methodology references (ESS, MOSAiCH, Panel). The \code{.lss}
-file does not embed a logo, so this image must be supplied by
-the caller.}
-
-\item{logo_width, logo_height}{Image dimensions in inches.
-Defaults \code{1.5} and \code{0.75}, tuned to a 2:1 logo. Resize or
-pre-crop your image to fit a different aspect ratio.}
-
-\item{font}{Optional body font name (character). \code{NULL} (default)
-keeps Calibri, which is pre-installed on every recent Windows
-Office and metric-substituted with Carlito (OFL) on Mac and
-Linux LibreOffice, so column widths stay stable across
-platforms. Pass any string to override (e.g. \code{"Source Sans 3"},
-\code{"IBM Plex Sans"}, or a corporate brand font); install the font
-on the machine that opens the document, otherwise the reader's
-application substitutes its own fallback face.}
-
-\item{font_code}{Optional monospace font name (character) used
-for code-like content: the variable column in each meta table,
-the raw relevance expression under each filter cell, and the
-variable index entries. \code{NULL} (default) keeps Consolas; pass
-\code{"JetBrains Mono"} or \code{"IBM Plex Mono"} for sharper code style.}
-
-\item{colors}{Optional named list of hex color overrides for the
-editorial petrol-blue palette. \code{NULL} (default) keeps the
-package palette intact. Accepted names: \code{"primary"} (group
-filets, headers text and item top borders), \code{"accent"}
-(hyperlinks, ORCID iD, URL auto-links, group under-line in
-cards), \code{"band"} (light header backgrounds), \code{"band_dark"}
-(the meta-table dark header in cards), \code{"zebra"} (the
-very-light tint on Question rows in the \code{table} template),
-\code{"grid"} (the 0.5 pt border color), \code{"text"}, \code{"muted"}. Each
-value must be a hex string (\code{"#XXXXXX"} or \code{"#XXX"}). Unknown
-keys are rejected (\code{lssdoc_bad_colors}). Useful for honoring an
-institutional brand: e.g.
-\code{colors = list(primary = "#5C9F1A", accent = "#7FA82E")}
-produces a LimeSurvey-green document.}
-
-\item{authors}{Optional credit block for the questionnaire's
-designers, displayed on the cover page below the subtitle.
-Each author is shown centered on its own line as
-\code{Name -- Affiliation}; when an ORCID iD is provided, a smaller
-monospace line below shows \verb{ORCID 0000-0000-0000-0000} as a
-hyperlink to \verb{https://orcid.org/<id>}. Accepts:
-\itemize{
-\item \code{NULL} (default): no authorship block.
-\item An \strong{unnamed character vector} (\code{c("Jane Doe", "John Doe")}):
-each entry becomes a line with no affiliation.
-\item A \strong{named character vector}
-(\code{c("Jane Doe" = "HESAV")}): names are authors,
-values are affiliations. Use \code{""} to render an author without
-affiliation.
-\item A \strong{list of named lists} for the full form, e.g.
-\code{list(list(name = "Jane Doe", affiliation = "HESAV", orcid = "0009-0001-2345-6789"), list(name = "John Doe", affiliation = "HESAV"))}. The \code{name} field is required;
-\code{affiliation} and \code{orcid} are optional.
-}}
-
-\item{description}{Optional free-form text (single string) shown
-on the cover page below the authors block. \code{NULL} (default)
-omits the block. Useful for a citation hint, a funding
-acknowledgement, a methodology note, or a link to a related
-publication. Line breaks (\verb{\\n}) split the block into separate
-centered lines; \verb{http://} and \verb{https://} tokens are rendered
-as clickable hyperlinks.}
-
-\item{chrome_lang}{Language used for the \strong{chrome} of the document
-(column headers, row labels, navigation titles, type labels,
-Value descriptors, audit section). One of \code{"en"}, \code{"fr"},
-\code{"de"}, \code{"es"}, \code{"it"}. \code{NULL} (default) follows \code{languages[1]}
-when supported, otherwise falls back to \code{"en"}. Independent
-from \code{languages}, which controls the survey's content columns:
-e.g. \code{chrome_lang = "en"} with \code{languages = c("fr", "en")}
-produces an English-labelled document with French and English
-content. Spanish and Italian translations should be reviewed
-by a native speaker before publishing an official document.}
-
-\item{variable_names}{How response-variable names are written, so the
-document matches the data file the reader holds. One of:
-\itemize{
-\item \code{"brackets"} (default) -- the exact column names of the
-\strong{CSV / Excel data export}, so the variable index reproduces the
-raw data file column for column: \code{parent[subq]},
-\code{parent[subq][1]} (dual scale), \code{parent[CH]} / \code{parent[other]}
-(multiple choice), \code{parent[59842]} (ranking, by answer id),
-\verb{parent[_Ccomment]} (list-with-comment).
-\item \code{"underscore"} -- the sanitized code form used by the Expression
-Manager / relevance equations and the SPSS / Stata / R exports
-(\code{parent_subq}, \code{parent_subq_1}).
-The two-dimensional arrays (array of numbers / texts with a second
-axis) and ranking questions are expanded so every produced column
-appears as its own entry either way.
-}}
-
-\item{base_size}{Body type size in points (default \code{10}). One lever
-scales the whole document: question text, item tables, the meta band,
-the quotas table, the variable index and the cover metadata all
-follow it, while headings and answer/help text keep their relative
-offsets. Useful for a roomier single-language render (e.g. \code{12}). The
-cover title and subtitle keep their fixed title-page sizes. Accepted
-range: 7 to 16.}
+\item{...}{Not used. It catches the arguments of the function that
+carried this name before lssdoc 0.4.0, now \code{\link[=render_documentation]{render_documentation()}},
+so that the error can name that function.}
 }
 \value{
 The \code{output} path, invisibly.
 }
 \description{
-Build a professional questionnaire document from a LimeSurvey survey,
-displaying up to four languages side by side. Each question becomes a
-compact \code{flextable} with a meta header (variable code, type, mandatory,
-filter) shown once, language column headers, the question text per
-language, and the subquestion or answer-option rows underneath -- codes
-on the left, labels per language on the right. Headings, a metadata
-cover page, an optional table of contents, and an optional audit summary
-tie the document together. Rendering uses the suggested packages
-\pkg{officer} and \pkg{flextable}; both must be installed.
+Build a short document that shows a questionnaire the way a respondent
+goes through it, in one language: each question with its number and its
+text, then its subquestions and its answer options, one per line. The
+codes of LimeSurvey are printed in small gray type next to what they
+name. It is the copy to read through, and the one to hand to an ethics
+committee or a translator. For the full documentation of a survey, with
+the type, the filter expression and the attributes of every question and
+with several languages side by side, see \code{\link[=render_documentation]{render_documentation()}}.
+Rendering uses the suggested package \pkg{officer}, which must be
+installed. When \pkg{gdtools} is installed too, it measures the text
+to align the codes. Without it the widths are estimated.
 }
-\section{"LimeSurvey last save" date on the cover}{
+\section{What the document shows}{
 
-The cover metadata table carries a row labelled
-\emph{"LimeSurvey last save"} (or its localized equivalent). It is read
-verbatim from the \code{surveys.lastmodified} column of the \code{.lss},
-which is the only timestamp LimeSurvey writes into the export --
-no other table (\code{questions}, \code{question_l10ns}, \code{answer_l10ns},
-\code{groups}, etc.) carries a per-row modification date. The row is
-named "last save" rather than "last modified" because LimeSurvey
-only bumps that field reliably when the user clicks \strong{Save} on a
-survey-level form (Settings tab); editing a question text, an
-answer label, or a translation through the Question Editor does
-\strong{not} consistently update it across LimeSurvey versions. If the
-date looks stale relative to your most recent edits, the
-workaround is to open \emph{Survey settings} in LimeSurvey, click
-\strong{Save} (no other change needed), then re-export the \code{.lss}. The
-next render will show the bumped timestamp.
+Questions are numbered from 1 to n as in \code{\link[=render_documentation]{render_documentation()}}, one
+number per question put to the respondent. A text display and an
+equation keep their place without a number, and the left column says
+"text" or "computed" where the number would be. A mandatory question
+carries an asterisk after its text.
+
+The answer options come below the question, one per line. A multiple
+choice lists its options and says that several answers are possible. An
+array lists its rows, then the options that apply to each row. A yes/no
+question and a gender question list the two options LimeSurvey builds
+in. A 5-point choice gives its positions on one line, "1 2 3 4 5", and
+an array of 5-point or 10-point choices does the same under its rows.
+An array of numbers or of texts lists its rows, then its columns, then
+what each cell takes: "For each row and each column: number from 0 to
+10". A question without options says what it expects, for instance
+"Answer: number", with the prefix and the suffix of the input field
+when it has them.
+
+The conditions set in LimeSurvey are printed with the codes, in the
+same gray type: after the code of a question ("if Q11 = 2"), after the
+label of a subquestion and under the title of a group ("Group shown if
+Q11 = 2"). A condition that cannot be put in that plain form shows as
+"filtered", or "Group with a filter" for a group:
+\code{\link[=render_documentation]{render_documentation()}} prints its expression. An array filter, which
+shows or hides a row or an option after the answers given to another
+question, takes a line above the rows or the options: "Shown only if
+chosen in Q5", or "Hidden if chosen in Q5". A computed question gives
+its formula after its code ("score = Q1 + Q2"), as LimeSurvey holds it.
+
+What the respondent only reads (the welcome text, the privacy notice,
+the text displays, the group descriptions) is set in gray and
+justified. What is asked is left-aligned.
+
+The quotas of the survey close the document, each with its condition,
+its limit and the message shown when it is full.
+
+The type of a question, its attributes, the audit and the variable
+index belong to \code{\link[=render_documentation]{render_documentation()}}.
 }
 
-\section{Field-update prompt in Word}{
+\section{Change in lssdoc 0.4.0}{
 
-Opening the rendered \code{.docx} in Microsoft Word may surface a
-security-style prompt: \emph{"This document contains fields that may
-refer to other files. Do you want to update the fields in this
-document?"}. This is expected: the package marks the page-number
-and bookmark-reference fields as needing a refresh so the footer
-shows the correct page count and the table of contents links
-resolve to the right pages on first open (this is also what makes
-headless PDF conversion via LibreOffice produce correctly
-paginated output without a manual F9). Clicking \strong{Yes} is safe --
-the document has no \code{INCLUDETEXT}, \code{INCLUDEPICTURE}-linked, or DDE
-fields; the only external links are the ORCID and DOI URLs in the
-cover credits, which are static \code{HYPERLINK} targets and not fetched
-on update.
-}
-
-\section{PDF output}{
-
-When \code{output} ends in \code{.pdf}, the function first renders a \code{.docx}
-to a temporary location and then converts it locally via
-LibreOffice headless (or Word on Windows). LibreOffice
-(\code{soffice} executable) must be installed and on \code{PATH}; otherwise
-a classed error explains how to install it. Conversion stays on
-the user's machine: no upload, no network call. LibreOffice
-headless does not refresh Word field values (TOC, page counts)
-during conversion, so the table of contents may appear empty in
-the converted PDF. To obtain a PDF with a populated TOC, render to
-\code{.docx} instead, open it in Word (the TOC refreshes automatically)
-and use \verb{File > Save As > PDF}.
+Before 0.4.0, \code{render_questionnaire()} rendered the full documentation
+of a survey. That function is now \code{\link[=render_documentation]{render_documentation()}}, with the
+same arguments. A call that passes one of those arguments here
+(\code{languages}, \code{template}, \code{show_audit} and the others) stops with an
+error that names it. During the 0.4.x releases the first call of a
+session prints a message that recalls the change.
 }
 
 \examples{
-\dontrun{
-file <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
-
-# One-shot: parse + render Word document
-render_questionnaire(file, tempfile(fileext = ".docx"))
-
-# Same call, PDF output (format inferred from extension)
-render_questionnaire(file, tempfile(fileext = ".pdf"))
-
-# Parse once, render several variants without re-parsing
-lss <- read_lss(file)
-render_questionnaire(lss, tempfile(fileext = ".docx"),
-                     languages = "en")
-render_questionnaire(lss, tempfile(fileext = ".docx"),
-                     template = "table",
-                     languages = c("en", "fr"))
-
-# Branded cover with authors block and palette override
-render_questionnaire(
-  lss,
-  tempfile(fileext = ".docx"),
-  template    = "table",
-  chrome_lang = "en",
-  colors      = list(primary = "#5C9F1A", accent = "#7FA82E"),
-  authors     = list(
-    list(name = "Jane Doe", affiliation = "HESAV",
-         orcid = "0009-0001-2345-6789"),
-    list(name = "John Doe", affiliation = "HESAV",
-         orcid = "0009-0002-3456-7890")
+\donttest{
+if (requireNamespace("officer", quietly = TRUE)) {
+  lss <- read_lss(
+    system.file("extdata", "demo_survey.lss", package = "lssdoc")
   )
-)
+
+  # The questionnaire in the base language of the survey
+  out <- tempfile(fileext = ".docx")
+  render_questionnaire(lss, out)
+
+  # The German version without codes: the copy a respondent reads
+  out_de <- tempfile(fileext = ".docx")
+  render_questionnaire(lss, out_de, language = "de", show_codes = FALSE)
+
+  unlink(c(out, out_de))
+}
 }
 }
 \seealso{
-\code{\link[=render_audit]{render_audit()}} for the audit-only document;
-\code{\link[=audit_lss]{audit_lss()}} to inspect findings in the console without
-rendering; \code{\link[=read_lss]{read_lss()}} to pre-parse a \code{.lss} file once and
-render multiple variants.
+\code{\link[=render_documentation]{render_documentation()}} for the full documentation of a
+survey; \code{\link[=render_audit]{render_audit()}} for the audit report; \code{\link[=read_lss]{read_lss()}} to parse
+a survey once and render it several times.
 }

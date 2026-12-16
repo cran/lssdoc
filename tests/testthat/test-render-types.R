@@ -16,7 +16,7 @@ test_that("demo_survey renders both templates across its question types", {
   for (tmpl in c("cards", "table")) {
     out <- tempfile(fileext = ".docx")
     expect_no_error(
-      render_questionnaire(lss, out, template = tmpl, chrome_lang = "en")
+      render_documentation(lss, out, template = tmpl, chrome_lang = "en")
     )
     txt <- paste(
       officer::docx_summary(officer::read_docx(out))$text, collapse = " | "
@@ -39,9 +39,7 @@ test_that("predefined-scale and structural types document their Value", {
   skip_if_not_installed("flextable")
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  out <- tempfile(fileext = ".docx")
-  on.exit(unlink(out), add = TRUE)
-  render_questionnaire(lss_cached(path), out, chrome_lang = "en")
+  out <- demo_docx(chrome_lang = "en")
   txt <- paste(
     officer::docx_summary(officer::read_docx(out))$text, collapse = " | "
   )
@@ -77,8 +75,7 @@ test_that("a non-default answer / option order is noted, normal is silent", {
   # choice with subquestion_order = random, so both notes must surface in
   # both templates; the order is annotated consistently in each layout.
   for (tmpl in c("cards", "table")) {
-    out <- tempfile(fileext = ".docx")
-    render_questionnaire(lss, out, template = tmpl, chrome_lang = "en")
+    out <- demo_docx(template = tmpl, chrome_lang = "en")
     txt <- paste(
       officer::docx_summary(officer::read_docx(out))$text, collapse = " | "
     )
@@ -86,6 +83,71 @@ test_that("a non-default answer / option order is noted, normal is silent", {
                 info = tmpl)
     expect_true(grepl("in alphabetical order", txt, fixed = TRUE),
                 info = tmpl)
-    unlink(out)
+  }
+})
+
+# ---- arrays of texts and of numbers, equations, as write_lss() writes them ---
+
+# The file write_lss() writes, and the same survey as LimeSurvey's editor
+# stores it: one run of question_order over both scales of a question.
+kinds_pair <- function() {
+  ours <- kinds_lss(c("fr", "en"))
+  export <- ours
+  sq <- export$subquestions
+  for (p in unique(sq$parent_qid)) {
+    i <- which(sq$parent_qid == p)
+    i <- i[order(as.integer(sq$scale_id[i]), as.integer(sq$question_order[i]))]
+    sq$question_order[i] <- as.character(seq_along(i) - 1L)
+  }
+  export$subquestions <- sq
+  list(ours = ours, export = export)
+}
+
+# The text of a document, without the minute of its rendering on the cover.
+kinds_text <- function(path) {
+  txt <- officer::docx_summary(officer::read_docx(path))$text
+  txt[!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$", txt)]
+}
+
+test_that("the documentation of a written file reads as an export's", {
+  skip_on_cran()
+  skip_if_not_installed("officer")
+  skip_if_not_installed("flextable")
+  pair <- kinds_pair()
+  for (tmpl in c("cards", "table")) {
+    a <- tempfile(fileext = ".docx")
+    b <- tempfile(fileext = ".docx")
+    suppressMessages(render_documentation(pair$ours, a, template = tmpl,
+                                          chrome_lang = "en"))
+    suppressMessages(render_documentation(pair$export, b, template = tmpl,
+                                          chrome_lang = "en"))
+    txt <- kinds_text(a)
+    expect_identical(txt, kinds_text(b), info = tmpl)
+    # the rows, the columns, the cells of the variable index, the equation
+    for (s in c("Rent (Amount)", "Office (2026)", "Q1[e_1]", "Q2[home_y3]",
+                "Q1_b_1.NAOK", "Question hidden from respondents")) {
+      expect_true(any(grepl(s, txt, fixed = TRUE)), info = paste(tmpl, s))
+    }
+    unlink(c(a, b))
+  }
+})
+
+test_that("the questionnaire of a written file reads as an export's", {
+  skip_on_cran()
+  skip_if_not_installed("officer")
+  skip_if_not_installed("flextable")
+  pair <- kinds_pair()
+  a <- tempfile(fileext = ".docx")
+  b <- tempfile(fileext = ".docx")
+  on.exit(unlink(c(a, b)), add = TRUE)
+  suppressMessages(render_questionnaire(pair$ours, a, language = "en"))
+  suppressMessages(render_questionnaire(pair$export, b, language = "en"))
+  txt <- kinds_text(a)
+  expect_identical(txt, kinds_text(b))
+  # two questions asked, as print.lss_spec() counts them, and one computed
+  expect_true(any(grepl("2 questions in 1 group and 1 computed value", txt,
+                        fixed = TRUE)))
+  for (s in c("Rent", "Amount", "2026", "Q1_a_1.NAOK")) {
+    expect_true(any(grepl(s, txt, fixed = TRUE)), info = s)
   }
 })

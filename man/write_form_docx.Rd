@@ -4,7 +4,14 @@
 \alias{write_form_docx}
 \title{Render a survey specification as a Word authoring form}
 \usage{
-write_form_docx(spec, path, lang = NULL, hints = FALSE, strict = TRUE)
+write_form_docx(
+  spec,
+  path,
+  lang = NULL,
+  hints = FALSE,
+  strict = TRUE,
+  proofing_lang = NULL
+)
 }
 \arguments{
 \item{spec}{An \code{\link[=lss_spec]{lss_spec()}} object, or a plain list with the same structure
@@ -25,6 +32,15 @@ is independent of the survey's content languages.}
 \code{\link[=read_lss]{read_lss()}}: it is converted with \code{\link[=as_lss_spec]{as_lss_spec()}}, and \code{strict} is passed
 to it. \code{TRUE} (default) refuses a survey carrying anything the
 specification cannot express; \code{FALSE} renders the rest of it and warns.}
+
+\item{proofing_lang}{\code{NULL}, or the language tags that the languages of
+the questionnaire declare to Word, so that its spelling checker follows
+the text of each language: a vector named by language code,
+\code{c(fr = "fr-CH", de = "de-CH")}, or a single tag for a questionnaire in
+one language. The first language goes to the whole form, the labels to
+the language of \code{lang}. A language without a tag of its own derives it
+from its code (\code{"fr"} gives \code{"fr-FR"}, \code{"de-CH"} stays as it is). Word
+does not check the codes and the expressions.}
 }
 \value{
 Invisibly, the path to the written file.
@@ -36,15 +52,16 @@ Invisibly, the path to the written file.
 \strong{Experimental.} Write an \code{\link[=lss_spec]{lss_spec()}} as a \code{.docx} \strong{form}: one
 two-column table per block (Survey, Group, Question, Quota), keys on the
 left, values on the right. Unlike the review documents produced by
-\code{\link[=render_questionnaire]{render_questionnaire()}}, this document is meant to be \emph{edited}: an author
+\code{\link[=render_documentation]{render_documentation()}}, this document is meant to be \emph{edited}: an author
 fills or changes the value cells in Word and the companion reader
 (0.3.0) turns the file back into a specification.
 
 The rows a Question block carries are decided by the question's kind, so
 the form shows exactly the fields that kind accepts and never a field the
 validator would refuse. Defaults are written as real values (Mandatory
-\code{No}, an empty Filter, the other option at the End) rather than as
-placeholders, because anything sitting in a value cell is content.
+and Encrypted \code{No}, an empty Filter, the position LimeSurvey gives the
+other option) rather than as placeholders, because anything sitting in
+a value cell is content.
 
 Conventions the document obeys, and the companion reader relies on:
 \itemize{
@@ -65,8 +82,16 @@ has no label and as \code{Other = Label} as soon as it has one.
 \item When the spec declares several languages, every localizable key is
 written once per language and suffixed with the language code -- \code{Question [fr]}, \code{Question [en]} -- primary language first, the primary one
 suffixed as well.
+\item The last row of a Question block, \code{Settings}, holds the question
+attributes no other row holds (\code{hidden}, \code{em_validation_q},
+\code{array_filter}, ...), one per line in the order of their names:
+\code{name = value}, and \code{name[fr] = value} once per language for an
+attribute LimeSurvey stores per language (\code{prefix}, \code{suffix}, ...). It is
+written when the question has such attributes, and empty in a blank
+template. A line break inside a value becomes a space, with a warning.
 \item The file carries the custom document property \code{lssdoc-template-version},
-the version of this contract.
+the version of this contract: 2 since lssdoc 0.4.0, which added the
+Encrypted row. lssdoc 0.3.0 reads version 1 only.
 }
 
 Requires the suggested packages \pkg{officer} and \pkg{flextable}.
@@ -88,5 +113,5 @@ if (requireNamespace("officer", quietly = TRUE) &&
 }
 \seealso{
 \code{\link[=lss_template_docx]{lss_template_docx()}} for a blank template, \code{\link[=lss_spec]{lss_spec()}},
-\code{\link[=write_lss]{write_lss()}}, \code{\link[=render_questionnaire]{render_questionnaire()}}.
+\code{\link[=write_lss]{write_lss()}}, \code{\link[=render_documentation]{render_documentation()}}.
 }

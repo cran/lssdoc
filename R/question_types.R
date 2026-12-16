@@ -27,6 +27,11 @@ lss_question_types <- function() {
     c("S", "Short free text", "text", FALSE, FALSE, FALSE, FALSE),
     c("T", "Long free text", "text", FALSE, FALSE, FALSE, FALSE),
     c("U", "Huge free text", "text", FALSE, FALSE, FALSE, FALSE),
+    # Map, a question type of its own since LimeSurvey 7.12.0: one text
+    # column, which begins with latitude;longitude. A short text with the
+    # map option, its form in an older file, is turned into it by
+    # lss_map_as_question_type().
+    c("J", "Map", "text", FALSE, FALSE, FALSE, FALSE),
     c("Q", "Multiple short text", "text", FALSE, TRUE, FALSE, FALSE),
     c("N", "Numerical input", "mask", FALSE, FALSE, FALSE, FALSE),
     c("K", "Multiple numerical input", "mask", FALSE, TRUE, FALSE, FALSE),
@@ -46,7 +51,7 @@ lss_question_types <- function() {
     c("1", "Array (dual scale)", "array", TRUE, TRUE, TRUE, FALSE),
     c(":", "Array (numbers)", "array", FALSE, TRUE, FALSE, FALSE),
     c(";", "Array (texts)", "array", FALSE, TRUE, FALSE, FALSE),
-    c("R", "Ranking", "list", TRUE, FALSE, FALSE, FALSE),
+    c("R", "Ranking", "list", FALSE, TRUE, FALSE, FALSE),
     c("G", "Gender", "list", FALSE, FALSE, FALSE, FALSE),
     c("Y", "Yes/No", "list", FALSE, FALSE, FALSE, FALSE),
     c("5", "5 point choice", "list", FALSE, FALSE, FALSE, FALSE),
@@ -107,7 +112,7 @@ lss_core_themes <- function() {
     numerical = "Numerical input",
     multiplenumeric = "Multiple numerical input",
     date = "Date/time",
-    upload_files = "File upload",
+    file_upload = "File upload",
     listradio = "List (radio)",
     list_dropdown = "List (dropdown)",
     list_with_comment = "List with comment",
@@ -120,15 +125,16 @@ lss_core_themes <- function() {
     "arrays/increasesamedecrease" = "Array (increase/same/decrease)",
     "arrays/column" = "Array by column",
     "arrays/dualscale" = "Array (dual scale)",
-    "arrays/array_numbers" = "Array (numbers)",
-    "arrays/array_texts" = "Array (texts)",
+    "arrays/multiflexi" = "Array (numbers)",
+    "arrays/texts" = "Array (texts)",
     ranking = "Ranking",
     gender = "Gender",
     yesno = "Yes/No",
-    fivepointchoice = "5 point choice",
+    "5pointchoice" = "5 point choice",
     equation = "Equation",
     boilerplate = "Text display",
-    language = "Language switch"
+    language = "Language switch",
+    map = "Map"
   )
 }
 
@@ -182,7 +188,7 @@ lss_question_label <- function(type, theme_name = NULL) {
 #' Maps the LimeSurvey type to one of the high-level response categories
 #' used in survey-methodology publications (ESS, MOSAiCH, panel surveys,
 #' OECD): Single choice, Multiple choice, Text, Number, Date, Ranking,
-#' File upload, Computed, Display. The aim is a label a reviewer can
+#' File upload, Map, Computed, Display. The aim is a label a reviewer can
 #' read without knowing LimeSurvey:
 #'
 #' * The UI distinction "List (radio)" vs "List (dropdown)" disappears
@@ -238,6 +244,7 @@ lss_methodological_label <- function(type, theme_name = NULL) {
       # List (radio) / (dropdown) -> Single choice.
       "S" = "Text (short)", "T" = "Text (long)", "U" = "Text (long)",
       "Q" = "Text",
+      "J" = "Map",
       # Numeric (single or multi -- both yield numeric variables).
       "N" = "Number", "K" = "Number",
       ";" = "Text",

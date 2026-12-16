@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <document>
  <LimeSurveyDocType>Survey</LimeSurveyDocType>
- <DBVersion>700</DBVersion>
+ <DBVersion>724</DBVersion>
  <languages>
   <language>en</language>
   <language>de</language>
@@ -102,14 +102,6 @@
     <aid><![CDATA[59841]]></aid>
     <qid><![CDATA[45163]]></qid>
     <code><![CDATA[ST]]></code>
-    <sortorder><![CDATA[0]]></sortorder>
-    <assessment_value><![CDATA[0]]></assessment_value>
-    <scale_id><![CDATA[0]]></scale_id>
-   </row>
-   <row>
-    <aid><![CDATA[59842]]></aid>
-    <qid><![CDATA[45201]]></qid>
-    <code><![CDATA[SP]]></code>
     <sortorder><![CDATA[0]]></sortorder>
     <assessment_value><![CDATA[0]]></assessment_value>
     <scale_id><![CDATA[0]]></scale_id>
@@ -227,14 +219,6 @@
     <scale_id><![CDATA[0]]></scale_id>
    </row>
    <row>
-    <aid><![CDATA[59857]]></aid>
-    <qid><![CDATA[45201]]></qid>
-    <code><![CDATA[PC]]></code>
-    <sortorder><![CDATA[1]]></sortorder>
-    <assessment_value><![CDATA[0]]></assessment_value>
-    <scale_id><![CDATA[0]]></scale_id>
-   </row>
-   <row>
     <aid><![CDATA[59858]]></aid>
     <qid><![CDATA[45163]]></qid>
     <code><![CDATA[ST2]]></code>
@@ -315,14 +299,6 @@
     <scale_id><![CDATA[0]]></scale_id>
    </row>
    <row>
-    <aid><![CDATA[59868]]></aid>
-    <qid><![CDATA[45201]]></qid>
-    <code><![CDATA[TB]]></code>
-    <sortorder><![CDATA[2]]></sortorder>
-    <assessment_value><![CDATA[0]]></assessment_value>
-    <scale_id><![CDATA[0]]></scale_id>
-   </row>
-   <row>
     <aid><![CDATA[59869]]></aid>
     <qid><![CDATA[45199]]></qid>
     <code><![CDATA[H]]></code>
@@ -366,14 +342,6 @@
     <aid><![CDATA[59874]]></aid>
     <qid><![CDATA[45204]]></qid>
     <code><![CDATA[4]]></code>
-    <sortorder><![CDATA[3]]></sortorder>
-    <assessment_value><![CDATA[0]]></assessment_value>
-    <scale_id><![CDATA[0]]></scale_id>
-   </row>
-   <row>
-    <aid><![CDATA[59875]]></aid>
-    <qid><![CDATA[45201]]></qid>
-    <code><![CDATA[TV]]></code>
     <sortorder><![CDATA[3]]></sortorder>
     <assessment_value><![CDATA[0]]></assessment_value>
     <scale_id><![CDATA[0]]></scale_id>
@@ -562,30 +530,6 @@
     <id><![CDATA[87239]]></id>
     <aid><![CDATA[59843]]></aid>
     <answer><![CDATA[Très intéressé·e]]></answer>
-    <language><![CDATA[fr]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87240]]></id>
-    <aid><![CDATA[59842]]></aid>
-    <answer><![CDATA[Smartphone]]></answer>
-    <language><![CDATA[de]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87241]]></id>
-    <aid><![CDATA[59842]]></aid>
-    <answer><![CDATA[Smartphone]]></answer>
-    <language><![CDATA[en]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87242]]></id>
-    <aid><![CDATA[59842]]></aid>
-    <answer><![CDATA[Teléfono inteligente]]></answer>
-    <language><![CDATA[es]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87243]]></id>
-    <aid><![CDATA[59842]]></aid>
-    <answer><![CDATA[Smartphone]]></answer>
     <language><![CDATA[fr]]></language>
    </row>
    <row>
@@ -901,30 +845,6 @@
     <language><![CDATA[fr]]></language>
    </row>
    <row>
-    <id><![CDATA[87296]]></id>
-    <aid><![CDATA[59857]]></aid>
-    <answer><![CDATA[Computer]]></answer>
-    <language><![CDATA[de]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87297]]></id>
-    <aid><![CDATA[59857]]></aid>
-    <answer><![CDATA[Computer]]></answer>
-    <language><![CDATA[en]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87298]]></id>
-    <aid><![CDATA[59857]]></aid>
-    <answer><![CDATA[Ordenador]]></answer>
-    <language><![CDATA[es]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87299]]></id>
-    <aid><![CDATA[59857]]></aid>
-    <answer><![CDATA[Ordinateur]]></answer>
-    <language><![CDATA[fr]]></language>
-   </row>
-   <row>
     <id><![CDATA[87300]]></id>
     <aid><![CDATA[59855]]></aid>
     <answer><![CDATA[Mittel]]></answer>
@@ -1237,30 +1157,6 @@
     <language><![CDATA[fr]]></language>
    </row>
    <row>
-    <id><![CDATA[87352]]></id>
-    <aid><![CDATA[59868]]></aid>
-    <answer><![CDATA[Tablet]]></answer>
-    <language><![CDATA[de]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87353]]></id>
-    <aid><![CDATA[59868]]></aid>
-    <answer><![CDATA[Tablet]]></answer>
-    <language><![CDATA[en]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87354]]></id>
-    <aid><![CDATA[59868]]></aid>
-    <answer><![CDATA[Tableta]]></answer>
-    <language><![CDATA[es]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87355]]></id>
-    <aid><![CDATA[59868]]></aid>
-    <answer><![CDATA[Tablette]]></answer>
-    <language><![CDATA[fr]]></language>
-   </row>
-   <row>
     <id><![CDATA[87356]]></id>
     <aid><![CDATA[59869]]></aid>
     <answer><![CDATA[Hoch]]></answer>
@@ -1570,30 +1466,6 @@
     <id><![CDATA[87407]]></id>
     <aid><![CDATA[59874]]></aid>
     <answer><![CDATA[Pas du tout intéressé·e]]></answer>
-    <language><![CDATA[fr]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87408]]></id>
-    <aid><![CDATA[59875]]></aid>
-    <answer><![CDATA[Smart-TV]]></answer>
-    <language><![CDATA[de]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87409]]></id>
-    <aid><![CDATA[59875]]></aid>
-    <answer><![CDATA[Smart TV]]></answer>
-    <language><![CDATA[en]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87410]]></id>
-    <aid><![CDATA[59875]]></aid>
-    <answer><![CDATA[Televisor inteligente]]></answer>
-    <language><![CDATA[es]]></language>
-   </row>
-   <row>
-    <id><![CDATA[87411]]></id>
-    <aid><![CDATA[59875]]></aid>
-    <answer><![CDATA[Téléviseur connecté]]></answer>
     <language><![CDATA[fr]]></language>
    </row>
    <row>
@@ -2078,6 +1950,52 @@
    </row>
   </rows>
  </answer_l10ns>
+ <defaultvalues>
+  <fields>
+   <fieldname>dvid</fieldname>
+   <fieldname>qid</fieldname>
+   <fieldname>scale_id</fieldname>
+   <fieldname>sqid</fieldname>
+   <fieldname>specialtype</fieldname>
+  </fields>
+  <rows>
+   <row>
+    <dvid><![CDATA[1]]></dvid>
+    <qid><![CDATA[45173]]></qid>
+    <scale_id><![CDATA[0]]></scale_id>
+    <sqid><![CDATA[0]]></sqid>
+    <specialtype/>
+   </row>
+  </rows>
+ </defaultvalues>
+ <defaultvalue_l10ns>
+  <fields>
+   <fieldname>id</fieldname>
+   <fieldname>dvid</fieldname>
+   <fieldname>language</fieldname>
+   <fieldname>defaultvalue</fieldname>
+  </fields>
+  <rows>
+   <row>
+    <id><![CDATA[1]]></id>
+    <dvid><![CDATA[1]]></dvid>
+    <language><![CDATA[en]]></language>
+    <defaultvalue><![CDATA[4]]></defaultvalue>
+   </row>
+   <row>
+    <id><![CDATA[2]]></id>
+    <dvid><![CDATA[1]]></dvid>
+    <language><![CDATA[de]]></language>
+    <defaultvalue><![CDATA[2]]></defaultvalue>
+   </row>
+   <row>
+    <id><![CDATA[3]]></id>
+    <dvid><![CDATA[1]]></dvid>
+    <language><![CDATA[fr]]></language>
+    <defaultvalue><![CDATA[1]]></defaultvalue>
+   </row>
+  </rows>
+ </defaultvalue_l10ns>
  <groups>
   <fields>
    <fieldname>gid</fieldname>
@@ -2106,7 +2024,7 @@
     <sid><![CDATA[354814]]></sid>
     <group_order><![CDATA[2]]></group_order>
     <randomization_group/>
-    <grelevance><![CDATA[1]]></grelevance>
+    <grelevance><![CDATA[age >= 18]]></grelevance>
    </row>
    <row>
     <gid><![CDATA[2360]]></gid>
@@ -2241,7 +2159,7 @@
     <sid><![CDATA[354814]]></sid>
     <group_order><![CDATA[2]]></group_order>
     <randomization_group/>
-    <grelevance><![CDATA[1]]></grelevance>
+    <grelevance><![CDATA[age >= 18]]></grelevance>
    </row>
    <row>
     <id><![CDATA[2783]]></id>
@@ -2252,7 +2170,7 @@
     <sid><![CDATA[354814]]></sid>
     <group_order><![CDATA[2]]></group_order>
     <randomization_group/>
-    <grelevance><![CDATA[1]]></grelevance>
+    <grelevance><![CDATA[age >= 18]]></grelevance>
    </row>
    <row>
     <id><![CDATA[2784]]></id>
@@ -2263,7 +2181,7 @@
     <sid><![CDATA[354814]]></sid>
     <group_order><![CDATA[2]]></group_order>
     <randomization_group/>
-    <grelevance><![CDATA[1]]></grelevance>
+    <grelevance><![CDATA[age >= 18]]></grelevance>
    </row>
    <row>
     <id><![CDATA[2785]]></id>
@@ -2274,7 +2192,7 @@
     <sid><![CDATA[354814]]></sid>
     <group_order><![CDATA[2]]></group_order>
     <randomization_group/>
-    <grelevance><![CDATA[1]]></grelevance>
+    <grelevance><![CDATA[age >= 18]]></grelevance>
    </row>
    <row>
     <id><![CDATA[2786]]></id>
@@ -3324,6 +3242,25 @@
     <question_theme_name><![CDATA[boilerplate]]></question_theme_name>
     <same_script><![CDATA[0]]></same_script>
    </row>
+   <row>
+    <qid><![CDATA[45268]]></qid>
+    <parent_qid><![CDATA[0]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[P]]></type>
+    <title><![CDATA[eservices]]></title>
+    <preg/>
+    <other><![CDATA[Y]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[10]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <question_theme_name><![CDATA[multiplechoice_with_comments]]></question_theme_name>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
   </rows>
  </questions>
  <subquestions>
@@ -3756,7 +3693,7 @@
     <question_order><![CDATA[0]]></question_order>
     <scale_id><![CDATA[0]]></scale_id>
     <same_default><![CDATA[0]]></same_default>
-    <relevance><![CDATA[1]]></relevance>
+    <relevance><![CDATA[workstatus == "1"]]></relevance>
     <modulename/>
     <encrypted><![CDATA[N]]></encrypted>
     <same_script><![CDATA[0]]></same_script>
@@ -3774,7 +3711,7 @@
     <question_order><![CDATA[1]]></question_order>
     <scale_id><![CDATA[0]]></scale_id>
     <same_default><![CDATA[0]]></same_default>
-    <relevance><![CDATA[1]]></relevance>
+    <relevance><![CDATA[workstatus == "3"]]></relevance>
     <modulename/>
     <encrypted><![CDATA[N]]></encrypted>
     <same_script><![CDATA[0]]></same_script>
@@ -4329,6 +4266,150 @@
     <encrypted><![CDATA[N]]></encrypted>
     <same_script><![CDATA[0]]></same_script>
    </row>
+   <row>
+    <qid><![CDATA[45264]]></qid>
+    <parent_qid><![CDATA[45201]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[R]]></type>
+    <title><![CDATA[SP]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[0]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45265]]></qid>
+    <parent_qid><![CDATA[45201]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[R]]></type>
+    <title><![CDATA[PC]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[1]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45266]]></qid>
+    <parent_qid><![CDATA[45201]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[R]]></type>
+    <title><![CDATA[TB]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[2]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45267]]></qid>
+    <parent_qid><![CDATA[45201]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[R]]></type>
+    <title><![CDATA[TV]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[3]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45269]]></qid>
+    <parent_qid><![CDATA[45268]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[P]]></type>
+    <title><![CDATA[BANK]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[0]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45270]]></qid>
+    <parent_qid><![CDATA[45268]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[P]]></type>
+    <title><![CDATA[ADMIN]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[1]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45271]]></qid>
+    <parent_qid><![CDATA[45268]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[P]]></type>
+    <title><![CDATA[HEALTH]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[2]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
+   <row>
+    <qid><![CDATA[45272]]></qid>
+    <parent_qid><![CDATA[45268]]></parent_qid>
+    <sid><![CDATA[354814]]></sid>
+    <gid><![CDATA[2361]]></gid>
+    <type><![CDATA[P]]></type>
+    <title><![CDATA[SHOP]]></title>
+    <preg/>
+    <other><![CDATA[N]]></other>
+    <mandatory><![CDATA[N]]></mandatory>
+    <question_order><![CDATA[3]]></question_order>
+    <scale_id><![CDATA[0]]></scale_id>
+    <same_default><![CDATA[0]]></same_default>
+    <relevance><![CDATA[1]]></relevance>
+    <modulename/>
+    <encrypted><![CDATA[N]]></encrypted>
+    <same_script><![CDATA[0]]></same_script>
+   </row>
   </rows>
  </subquestions>
  <question_l10ns>
@@ -4601,7 +4682,7 @@
     <id><![CDATA[49592]]></id>
     <qid><![CDATA[45170]]></qid>
     <question><![CDATA[Wie gross sind Sie?]]></question>
-    <help/>
+    <help><![CDATA[Messen Sie sich <strong>ohne Schuhe</strong>.]]></help>
     <language><![CDATA[de]]></language>
     <script/>
    </row>
@@ -4609,7 +4690,7 @@
     <id><![CDATA[49593]]></id>
     <qid><![CDATA[45170]]></qid>
     <question><![CDATA[What is your height?]]></question>
-    <help/>
+    <help><![CDATA[Measure yourself <strong>without shoes</strong>.]]></help>
     <language><![CDATA[en]]></language>
     <script/>
    </row>
@@ -4617,7 +4698,7 @@
     <id><![CDATA[49594]]></id>
     <qid><![CDATA[45170]]></qid>
     <question><![CDATA[¿Cuánto mide?]]></question>
-    <help/>
+    <help><![CDATA[Mídase <strong>sin zapatos</strong>.]]></help>
     <language><![CDATA[es]]></language>
     <script/>
    </row>
@@ -4625,7 +4706,7 @@
     <id><![CDATA[49595]]></id>
     <qid><![CDATA[45170]]></qid>
     <question><![CDATA[Quelle est votre taille ?]]></question>
-    <help/>
+    <help><![CDATA[Mesurez-vous <strong>sans chaussures</strong>.]]></help>
     <language><![CDATA[fr]]></language>
     <script/>
    </row>
@@ -7605,6 +7686,294 @@
     <language><![CDATA[fr]]></language>
     <script/>
    </row>
+   <row>
+    <id><![CDATA[49968]]></id>
+    <qid><![CDATA[45264]]></qid>
+    <question><![CDATA[Smartphone]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49969]]></id>
+    <qid><![CDATA[45264]]></qid>
+    <question><![CDATA[Smartphone]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49970]]></id>
+    <qid><![CDATA[45264]]></qid>
+    <question><![CDATA[Teléfono inteligente]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49971]]></id>
+    <qid><![CDATA[45264]]></qid>
+    <question><![CDATA[Smartphone]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49972]]></id>
+    <qid><![CDATA[45265]]></qid>
+    <question><![CDATA[Computer]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49973]]></id>
+    <qid><![CDATA[45265]]></qid>
+    <question><![CDATA[Computer]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49974]]></id>
+    <qid><![CDATA[45265]]></qid>
+    <question><![CDATA[Ordenador]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49975]]></id>
+    <qid><![CDATA[45265]]></qid>
+    <question><![CDATA[Ordinateur]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49976]]></id>
+    <qid><![CDATA[45266]]></qid>
+    <question><![CDATA[Tablet]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49977]]></id>
+    <qid><![CDATA[45266]]></qid>
+    <question><![CDATA[Tablet]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49978]]></id>
+    <qid><![CDATA[45266]]></qid>
+    <question><![CDATA[Tableta]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49979]]></id>
+    <qid><![CDATA[45266]]></qid>
+    <question><![CDATA[Tablette]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49980]]></id>
+    <qid><![CDATA[45267]]></qid>
+    <question><![CDATA[Smart-TV]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49981]]></id>
+    <qid><![CDATA[45267]]></qid>
+    <question><![CDATA[Smart TV]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49982]]></id>
+    <qid><![CDATA[45267]]></qid>
+    <question><![CDATA[Televisor inteligente]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49983]]></id>
+    <qid><![CDATA[45267]]></qid>
+    <question><![CDATA[Téléviseur connecté]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49984]]></id>
+    <qid><![CDATA[45268]]></qid>
+    <question><![CDATA[Welche Online-Dienste haben Sie in den letzten 30 Tagen genutzt?]]></question>
+    <help><![CDATA[Sie können jeden Dienst kommentieren, <em>zum Beispiel wie oft Sie ihn nutzen</em>.]]></help>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49985]]></id>
+    <qid><![CDATA[45268]]></qid>
+    <question><![CDATA[Which online services have you used in the last 30 days?]]></question>
+    <help><![CDATA[You can comment on each service, <em>for example how often you use it</em>.]]></help>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49986]]></id>
+    <qid><![CDATA[45268]]></qid>
+    <question><![CDATA[¿Qué servicios en línea ha utilizado en los últimos 30 días?]]></question>
+    <help><![CDATA[Puede comentar cada servicio, <em>por ejemplo con qué frecuencia lo utiliza</em>.]]></help>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49987]]></id>
+    <qid><![CDATA[45268]]></qid>
+    <question><![CDATA[Quels services en ligne avez-vous utilisés au cours des 30 derniers jours ?]]></question>
+    <help><![CDATA[Vous pouvez commenter chaque service, <em>par exemple sa fréquence d'utilisation</em>.]]></help>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49988]]></id>
+    <qid><![CDATA[45269]]></qid>
+    <question><![CDATA[Online-Banking]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49989]]></id>
+    <qid><![CDATA[45269]]></qid>
+    <question><![CDATA[Online banking]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49990]]></id>
+    <qid><![CDATA[45269]]></qid>
+    <question><![CDATA[Banca en línea]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49991]]></id>
+    <qid><![CDATA[45269]]></qid>
+    <question><![CDATA[Banque en ligne]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49992]]></id>
+    <qid><![CDATA[45270]]></qid>
+    <question><![CDATA[Behördendienste]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49993]]></id>
+    <qid><![CDATA[45270]]></qid>
+    <question><![CDATA[Government services]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49994]]></id>
+    <qid><![CDATA[45270]]></qid>
+    <question><![CDATA[Trámites administrativos]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49995]]></id>
+    <qid><![CDATA[45270]]></qid>
+    <question><![CDATA[Démarches administratives]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49996]]></id>
+    <qid><![CDATA[45271]]></qid>
+    <question><![CDATA[Gesundheitsdienste]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49997]]></id>
+    <qid><![CDATA[45271]]></qid>
+    <question><![CDATA[Health services]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49998]]></id>
+    <qid><![CDATA[45271]]></qid>
+    <question><![CDATA[Servicios de salud]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[49999]]></id>
+    <qid><![CDATA[45271]]></qid>
+    <question><![CDATA[Services de santé]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[50000]]></id>
+    <qid><![CDATA[45272]]></qid>
+    <question><![CDATA[Online-Shopping]]></question>
+    <help/>
+    <language><![CDATA[de]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[50001]]></id>
+    <qid><![CDATA[45272]]></qid>
+    <question><![CDATA[Online shopping]]></question>
+    <help/>
+    <language><![CDATA[en]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[50002]]></id>
+    <qid><![CDATA[45272]]></qid>
+    <question><![CDATA[Compras en línea]]></question>
+    <help/>
+    <language><![CDATA[es]]></language>
+    <script/>
+   </row>
+   <row>
+    <id><![CDATA[50003]]></id>
+    <qid><![CDATA[45272]]></qid>
+    <question><![CDATA[Achats en ligne]]></question>
+    <help/>
+    <language><![CDATA[fr]]></language>
+    <script/>
+   </row>
   </rows>
  </question_l10ns>
  <question_attributes>
@@ -7631,6 +8000,12 @@
     <qid><![CDATA[45202]]></qid>
     <attribute><![CDATA[max_num_value_n]]></attribute>
     <value><![CDATA[24]]></value>
+    <language/>
+   </row>
+   <row>
+    <qid><![CDATA[45202]]></qid>
+    <attribute><![CDATA[array_filter]]></attribute>
+    <value><![CDATA[devicerank]]></value>
     <language/>
    </row>
    <row>
@@ -7743,7 +8118,7 @@
    </row>
    <row>
     <qid><![CDATA[45201]]></qid>
-    <attribute><![CDATA[answer_order]]></attribute>
+    <attribute><![CDATA[subquestion_order]]></attribute>
     <value><![CDATA[alphabetical]]></value>
     <language/>
    </row>
@@ -8974,7 +9349,7 @@
    <row>
     <qid><![CDATA[45173]]></qid>
     <attribute><![CDATA[keep_codes_order]]></attribute>
-    <value/>
+    <value><![CDATA[5]]></value>
     <language/>
    </row>
    <row>
@@ -9169,6 +9544,18 @@
     <value><![CDATA[0]]></value>
     <language/>
    </row>
+   <row>
+    <qid><![CDATA[45174]]></qid>
+    <attribute><![CDATA[random_group]]></attribute>
+    <value><![CDATA[wellbeing]]></value>
+    <language/>
+   </row>
+   <row>
+    <qid><![CDATA[45175]]></qid>
+    <attribute><![CDATA[random_group]]></attribute>
+    <value><![CDATA[wellbeing]]></value>
+    <language/>
+   </row>
   </rows>
  </question_attributes>
  <quota>
@@ -9343,7 +9730,10 @@
    <fieldname>printanswers</fieldname>
    <fieldname>ipaddr</fieldname>
    <fieldname>refurl</fieldname>
+   <fieldname>savequotaexit</fieldname>
    <fieldname>showsurveypolicynotice</fieldname>
+   <fieldname>showregisterpolicy</fieldname>
+   <fieldname>showtokenpolicy</fieldname>
    <fieldname>publicstatistics</fieldname>
    <fieldname>publicgraphs</fieldname>
    <fieldname>listpublic</fieldname>
@@ -9361,6 +9751,7 @@
    <fieldname>showxquestions</fieldname>
    <fieldname>showgroupinfo</fieldname>
    <fieldname>shownoanswer</fieldname>
+   <fieldname>preselectnoanswer</fieldname>
    <fieldname>showqnumcode</fieldname>
    <fieldname>bouncetime</fieldname>
    <fieldname>bounceprocessing</fieldname>
@@ -9373,15 +9764,14 @@
    <fieldname>showprogress</fieldname>
    <fieldname>questionindex</fieldname>
    <fieldname>navigationdelay</fieldname>
-   <fieldname>nokeyboard</fieldname>
    <fieldname>alloweditaftercompletion</fieldname>
    <fieldname>googleanalyticsstyle</fieldname>
    <fieldname>googleanalyticsapikey</fieldname>
    <fieldname>tokenencryptionoptions</fieldname>
    <fieldname>ipanonymize</fieldname>
-   <fieldname>othersettings</fieldname>
    <fieldname>access_mode</fieldname>
    <fieldname>lastmodified</fieldname>
+   <fieldname>code</fieldname>
   </fields>
   <rows>
    <row>
@@ -9405,7 +9795,10 @@
     <printanswers><![CDATA[N]]></printanswers>
     <ipaddr><![CDATA[N]]></ipaddr>
     <refurl><![CDATA[N]]></refurl>
+    <savequotaexit><![CDATA[N]]></savequotaexit>
     <showsurveypolicynotice><![CDATA[2]]></showsurveypolicynotice>
+    <showregisterpolicy><![CDATA[I]]></showregisterpolicy>
+    <showtokenpolicy><![CDATA[I]]></showtokenpolicy>
     <publicstatistics><![CDATA[N]]></publicstatistics>
     <publicgraphs><![CDATA[N]]></publicgraphs>
     <listpublic><![CDATA[N]]></listpublic>
@@ -9423,6 +9816,7 @@
     <showxquestions><![CDATA[Y]]></showxquestions>
     <showgroupinfo><![CDATA[B]]></showgroupinfo>
     <shownoanswer><![CDATA[N]]></shownoanswer>
+    <preselectnoanswer><![CDATA[I]]></preselectnoanswer>
     <showqnumcode><![CDATA[X]]></showqnumcode>
     <bounceprocessing><![CDATA[N]]></bounceprocessing>
     <bounceaccounttype/>
@@ -9434,15 +9828,14 @@
     <showprogress><![CDATA[Y]]></showprogress>
     <questionindex><![CDATA[1]]></questionindex>
     <navigationdelay><![CDATA[0]]></navigationdelay>
-    <nokeyboard><![CDATA[N]]></nokeyboard>
     <alloweditaftercompletion><![CDATA[N]]></alloweditaftercompletion>
     <googleanalyticsstyle><![CDATA[0]]></googleanalyticsstyle>
     <googleanalyticsapikey/>
     <tokenencryptionoptions/>
     <ipanonymize><![CDATA[Y]]></ipanonymize>
-    <othersettings/>
     <access_mode><![CDATA[O]]></access_mode>
     <lastmodified><![CDATA[2026-06-03 10:31:14]]></lastmodified>
+    <code/>
    </row>
   </rows>
  </surveys>
@@ -9499,7 +9892,7 @@
     <surveyls_alias/>
     <surveyls_language><![CDATA[de]]></surveyls_language>
     <surveyls_title><![CDATA[lssdoc-Demonstrationsfragebogen]]></surveyls_title>
-    <surveyls_description><![CDATA[Fiktiver LimeSurvey-Fragebogen zum Testen der mit lssdoc erstellten Dokumentation. Er enthält die wichtigsten Fragetypen, mehrere Sprachen, Filter, eine Quote und Kodierungsoptionen.]]></surveyls_description>
+    <surveyls_description><![CDATA[Fiktiver LimeSurvey-Fragebogen zum Testen der mit lssdoc erstellten Dokumentation. Er enthält die wichtigsten Fragetypen, mehrere Sprachen, Filter, Quoten und Kodierungsoptionen.]]></surveyls_description>
     <surveyls_welcometext><![CDATA[<p><strong>Willkommen zu diesem Demonstrationsfragebogen.</strong></p>
 
 <p>Dieser fiktive Fragebogen behandelt Gesundheit, Lebensgewohnheiten, Ressourcen und digitale Praktiken. Es gibt keine richtigen oder falschen Antworten. Die Formulierungen sind allgemein und beziehen sich auf keine reale Person oder Institution.</p>
@@ -9536,7 +9929,7 @@
     <surveyls_alias/>
     <surveyls_language><![CDATA[en]]></surveyls_language>
     <surveyls_title><![CDATA[lssdoc demonstration survey]]></surveyls_title>
-    <surveyls_description><![CDATA[Fictional LimeSurvey questionnaire created to test documentation produced by lssdoc. It covers the main question types, several languages, filters, a quota and coding options.]]></surveyls_description>
+    <surveyls_description><![CDATA[Fictional LimeSurvey questionnaire created to test documentation produced by lssdoc. It covers the main question types, several languages, filters, quotas and coding options.]]></surveyls_description>
     <surveyls_welcometext><![CDATA[<p><strong>Welcome to this demonstration questionnaire.</strong></p>
 
 <p>This fictional questionnaire is about health, lifestyle habits, resources and digital practices. There are no right or wrong answers. The wording is generic and does not refer to any real person or institution.</p>
@@ -9573,7 +9966,7 @@
     <surveyls_alias/>
     <surveyls_language><![CDATA[es]]></surveyls_language>
     <surveyls_title><![CDATA[Cuestionario de demostración lssdoc]]></surveyls_title>
-    <surveyls_description><![CDATA[Cuestionario ficticio de LimeSurvey creado para probar la documentación producida por lssdoc. Incluye los principales tipos de pregunta, varios idiomas, filtros, una cuota y opciones de codificación.]]></surveyls_description>
+    <surveyls_description><![CDATA[Cuestionario ficticio de LimeSurvey creado para probar la documentación producida por lssdoc. Incluye los principales tipos de pregunta, varios idiomas, filtros, cuotas y opciones de codificación.]]></surveyls_description>
     <surveyls_welcometext><![CDATA[<p><strong>Bienvenido/a a este cuestionario de demostración.</strong></p>
 
 <p>Este cuestionario ficticio trata sobre salud, hábitos de vida, recursos y prácticas digitales. No hay respuestas correctas o incorrectas. Las formulaciones son genéricas y no se refieren a ninguna persona o institución real.</p>
@@ -9610,7 +10003,7 @@
     <surveyls_alias/>
     <surveyls_language><![CDATA[fr]]></surveyls_language>
     <surveyls_title><![CDATA[Questionnaire de démonstration lssdoc]]></surveyls_title>
-    <surveyls_description><![CDATA[Exemple fictif de questionnaire LimeSurvey destiné à tester la documentation produite par le package R lssdoc. Il couvre les principaux types de questions, plusieurs langues, des filtres, un quota et des options de codage.]]></surveyls_description>
+    <surveyls_description><![CDATA[Exemple fictif de questionnaire LimeSurvey destiné à tester la documentation produite par le package R lssdoc. Il couvre les principaux types de questions, plusieurs langues, des filtres, des quotas et des options de codage.]]></surveyls_description>
     <surveyls_welcometext><![CDATA[<p><strong>Bienvenue dans ce questionnaire de démonstration.</strong></p>
 
 <p>Ce questionnaire fictif porte sur la santé, les habitudes de vie, les ressources et les usages numériques. Il n’y a pas de bonne ou de mauvaise réponse. Les formulations sont génériques et ne renvoient à aucune personne ni institution réelle.</p>

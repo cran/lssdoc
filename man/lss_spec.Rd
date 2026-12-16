@@ -71,18 +71,30 @@ Each question is a list with fields:
 in the data and are pinned once fieldwork starts.
 \item \code{kind} -- the question type. Choice kinds: \code{"single"} (radio list),
 \code{"dropdown"}, \code{"singlecomment"} (list with comment), \code{"multiple"},
-\code{"ranking"}. Array kinds: \code{"array"} (rows and columns),
-\code{"array5"}, \code{"array10"}, \code{"arrayyesno"}, \code{"arraytrend"} (rows only,
-the scale is implicit). Item batteries: \code{"multitext"},
-\code{"multinumeric"} (one field per option). Scalar kinds:
-\code{"text"}, \code{"shorttext"}, \code{"hugetext"}, \code{"numeric"}, \code{"date"},
-\code{"yesno"} (implicit Y/N), \code{"gender"} (implicit M/F), \code{"fivepoint"}
-(implicit 1-5). Plus \code{"display"} (text shown without input). Every
-kind maps to a LimeSurvey type attested by real exports; eight
+\code{"ranking"}. Array kinds: \code{"array"} (rows and columns, one answer
+per row), \code{"arraytext"} and \code{"arraynumeric"} (rows and columns, a
+text or a number in each cell), \code{"array5"}, \code{"array10"},
+\code{"arrayyesno"}, \code{"arraytrend"} (rows only, the scale is implicit).
+Item batteries: \code{"multitext"}, \code{"multinumeric"} (one field per
+option). Scalar kinds: \code{"text"}, \code{"shorttext"}, \code{"hugetext"},
+\code{"numeric"}, \code{"date"}, \code{"yesno"} (implicit Y/N), \code{"gender"}
+(implicit M/F), \code{"fivepoint"} (implicit 1-5). Two kinds ask nothing:
+\code{"display"} (text shown without input) and \code{"equation"} (a value
+LimeSurvey computes from an expression and stores with the answers).
+Every kind maps to a LimeSurvey type attested by real exports; six
 further LimeSurvey types are deferred, each with its own reason, in
 \code{lss_kinds_deferred} in the sources.
-\item \code{text} -- the question wording. \code{mandatory} -- logical, default
-\code{FALSE}. \code{help} -- optional help text shown under the wording.
+\item \code{text} -- the question wording. On an \code{equation} it is the
+expression LimeSurvey evaluates, in braces (\code{"{Q1 + Q2}"}). It may
+be left out there when the attribute \code{equation} holds the
+expression: LimeSurvey then evaluates the attribute.
+\item \code{mandatory} -- logical, default \code{FALSE}. Refused on an \code{equation},
+which LimeSurvey computes and on which it never enforces mandatory.
+\item \code{help} -- optional help text shown under the wording.
+\item \code{encrypted} -- logical, default \code{FALSE}. \code{TRUE} makes LimeSurvey store
+the answers to the question encrypted, in every column the question
+has: its rows, its "other" text and its comments included. Refused on
+a \code{display} question, which stores no answer.
 \item \code{options} -- for every kind that takes an option list (\code{single},
 \code{dropdown}, \code{singlecomment}, \code{multiple}, \code{ranking}, \code{multitext},
 \code{multinumeric}): list of options, each a list with \code{text} and
@@ -93,26 +105,34 @@ Options without a \code{code} are numbered \verb{1..n} in order, skipping the
 \code{other} option, which LimeSurvey codes natively. An explicit code is
 letters and digits, and its length follows the table LimeSurvey stores
 the list in: \strong{5 characters} for a list emitted as answers (\code{single},
-\code{dropdown}, \code{singlecomment}, \code{ranking} options, and \code{array} columns --
+\code{dropdown}, \code{singlecomment} options, and \code{array} columns --
 \code{answers.code} is a \code{varchar(5)}), \strong{20 characters} for a list emitted
-as subquestions (\code{multiple}, \code{multitext}, \code{multinumeric} options, and
-\code{array} and implicit-scale array rows -- \code{questions.title} is a
+as subquestions (\code{multiple}, \code{ranking}, \code{multitext}, \code{multinumeric}
+options, the rows of every array kind, and the columns of
+\code{arraytext} and \code{arraynumeric} -- \code{questions.title} is a
 \code{varchar(20)}, the same column as a question code).
 \item \code{rows} / \code{columns} -- for \code{array}: the subquestions and the answer
-scale, same shape as \code{options}.
-\item \code{relevance} -- display condition in a minimal syntax:
-\code{code = 1}, \verb{code in [1, 2, autre]}, \code{count(code) >= 2} (at least n
-boxes ticked in a multiple-choice question). The keyword \code{autre}
-designates the native "other" option. Conditions may only reference
-questions defined earlier in the survey.
+scale, same shape as \code{options}. For \code{arraytext} and \code{arraynumeric}:
+the rows and the columns of the grid, which LimeSurvey stores as two
+sets of subquestions, so a row and a column may share a code. The
+arrays with an implicit scale take \code{rows} only.
+\item \code{relevance} -- display condition in a minimal syntax. On a question
+with one answer: \code{code = 1}, \code{code != 1} (also shown when \code{code} was
+not answered) and \verb{code in [1, 2, autre]}. On a multiple choice:
+\code{count(code) >= 2} (at least n boxes ticked), \code{code[A] = Y} (the box
+of option \code{A} ticked) and \code{code[A] != Y} (not ticked). The keyword
+\code{autre} designates the native "other" option. Conditions may only
+reference questions defined earlier in the survey.
 \item \code{max_answers} -- cap for \code{multiple} (strictly below the number of
 options) and \code{ranking} (at most the number of items).
-\item \code{other_position} -- where the "other" option is displayed:
-\code{"end"} (LimeSurvey default), \code{"beginning"}, or \code{"specific"}
-together with \code{other_position_code}, the code of the option AFTER
-which "other" appears. In practice "other" usually belongs before
-the "none of the above"-type exclusive options, which the default
-position puts it after.
+\item \code{other_position} -- where the "other" option is displayed: \code{"end"},
+\code{"beginning"}, or \code{"specific"} together with \code{other_position_code},
+the code of the option AFTER which "other" appears. Unset, LimeSurvey
+applies the default of the type: before the "No answer" option on a
+single choice (last when that option is not shown), at the end on a
+multiple choice. In practice "other" usually belongs before the "none
+of the above"-type exclusive options, which the end position puts it
+after.
 \item \code{attributes} -- optional named list of extra question attributes
 passed through verbatim (e.g. \code{display_columns}). A name LimeSurvey
 stores per language (\code{prefix}, \code{suffix}, \code{choice_title},

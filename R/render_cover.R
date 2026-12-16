@@ -23,6 +23,10 @@ lss_render_cover <- function(doc, lss, model, theme,
                              titles = NULL,
                              authors = NULL,
                              description = NULL) {
+  # The survey in the form of LimeSurvey 7.14.0: the items of a ranking
+  # count as subquestions and a short text with the map option as a map
+  # question, in every form of the file.
+  lss <- lss_current_form(lss)
   if (is.null(subtitle)) subtitle <- theme$chrome$cover_subtitle_review
   ls_settings <- lss$survey_language_settings
   langs <- model$languages
@@ -52,7 +56,7 @@ lss_render_cover <- function(doc, lss, model, theme,
     doc <- officer::body_add_fpar(
       doc,
       officer::fpar(
-        officer::ftext(
+        lss_proofing_run(officer::ftext(
           title,
           prop = officer::fp_text(
             font.family = theme$font_body,
@@ -60,7 +64,7 @@ lss_render_cover <- function(doc, lss, model, theme,
             color = theme$color_primary,
             bold = TRUE
           )
-        ),
+        ), theme, lg),
         fp_p = officer::fp_par(text.align = "center", padding.top = 6, padding.bottom = 2)
       )
     )
@@ -70,13 +74,13 @@ lss_render_cover <- function(doc, lss, model, theme,
   doc <- officer::body_add_fpar(
     doc,
     officer::fpar(
-      officer::ftext(
+      lss_proofing_run(officer::ftext(
         subtitle,
         prop = officer::fp_text(
           font.family = theme$font_body, font.size = theme$size_cover_subtitle,
           color = theme$color_muted, italic = TRUE
         )
-      ),
+      ), theme),
       fp_p = officer::fp_par(text.align = "center")
     )
   )
@@ -84,9 +88,19 @@ lss_render_cover <- function(doc, lss, model, theme,
   doc <- lss_render_authors_block(doc, authors, theme)
   doc <- lss_render_description_block(doc, description, theme)
 
-  # Metadata table.
+  # Metadata table. "Questions" counts the questions put to the
+  # respondent, so it equals the last question number; the unnumbered
+  # elements follow it, each kind on its own row when present: text
+  # displays and equations under their type labels, then the hidden
+  # questions (a hidden display or equation counts once, under its type).
   n_groups <- length(model$groups)
-  n_q <- sum(vapply(model$groups, function(g) length(g$questions), integer(1)))
+  numbers <- lss_item_numbers(model)
+  n_q <- sum(numbers$status == "asked")
+  n_unnumbered <- c(
+    display  = sum(numbers$status == "display"),
+    equation = sum(numbers$status == "equation"),
+    hidden   = sum(numbers$status == "hidden")
+  )
   n_subq <- if (is.null(lss$subquestions)) 0L else nrow(lss$subquestions)
   n_ans  <- if (is.null(lss$answers)) 0L else nrow(lss$answers)
   sid <- if (!is.null(lss$surveys) && "sid" %in% names(lss$surveys)) {
@@ -107,19 +121,39 @@ lss_render_cover <- function(doc, lss, model, theme,
     field_pairs[[chrome$cover_source_file]] <- basename(lss$file)
     field_pairs[[chrome$cover_survey_id]]   <- if (is.na(sid) || !nzchar(sid)) none else sid
   }
-  field_pairs[[chrome$cover_languages]]      <- paste(langs, collapse = ", ")
+  # Each language by its name with its code, "Deutsch (de)". A code that
+  # lss_language_label() does not name stays alone ("pt-BR").
+  lang_names <- lss_language_label(langs)
+  field_pairs[[chrome$cover_languages]]      <- paste(
+    ifelse(lang_names == langs, langs, sprintf("%s (%s)", lang_names, langs)),
+    collapse = ", "
+  )
   field_pairs[[chrome$cover_groups]]         <- as.character(n_groups)
   field_pairs[[chrome$cover_questions]]      <- as.character(n_q)
+  unnumbered_labels <- c(
+    display  = chrome$type_display,
+    equation = chrome$type_computed,
+    hidden   = chrome$cover_hidden_questions
+  )
+  for (kind in names(n_unnumbered)) {
+    if (n_unnumbered[[kind]] > 0L) {
+      field_pairs[[unnumbered_labels[[kind]]]] <- sprintf(
+        chrome$cover_unnumbered_fmt, n_unnumbered[[kind]]
+      )
+    }
+  }
   field_pairs[[chrome$cover_subquestions]]   <- as.character(n_subq)
   field_pairs[[chrome$cover_answer_options]] <- as.character(n_ans)
   field_pairs[[chrome$cover_last_modified]]  <- if (is.na(last_mod) || !nzchar(last_mod)) none else last_mod
   field_pairs[[chrome$cover_generated]]      <- format(Sys.time(), "%Y-%m-%d %H:%M")
 
-  # Optional administrative settings (alias, end URL, active flag).
-  # `surveyls_alias`, `surveyls_url`, `surveyls_urldescription` live on
-  # `survey_language_settings`; `active` lives on `surveys`. Each row
-  # is emitted only when the underlying value is non-empty so the
-  # block stays compact for surveys that do not configure them.
+  # Optional administrative settings (alias, end URL and its description),
+  # from `surveyls_alias`, `surveyls_url` and `surveyls_urldescription` of
+  # `survey_language_settings`. Each row is emitted only when the
+  # underlying value is non-empty so the block stays compact for surveys
+  # that do not configure them. The field `active` of `surveys` has no
+  # row: LimeSurvey leaves it out of an export
+  # (application/helpers/export_helper.php, `$excludeFromSurvey`).
   if (isTRUE(show_admin_settings)) {
     primary <- langs[1L]
     ls_primary <- if (!is.null(ls_settings) && nrow(ls_settings) > 0L) {
@@ -130,11 +164,6 @@ lss_render_cover <- function(doc, lss, model, theme,
       v <- ls_primary[[col]]
       if (is.null(v) || length(v) == 0L || is.na(v[1])) return("")
       v[1]
-    }
-    pull_survey <- function(col) {
-      if (is.null(lss$surveys) || !(col %in% names(lss$surveys))) return("")
-      v <- lss$surveys[[col]][1L]
-      if (is.null(v) || is.na(v)) return("") else v
     }
     alias <- pull_ls("surveyls_alias")
     if (nzchar(trimws(alias))) {
@@ -148,16 +177,14 @@ lss_render_cover <- function(doc, lss, model, theme,
     if (nzchar(trimws(end_url_desc))) {
       field_pairs[[chrome$cover_end_url_description]] <- end_url_desc
     }
-    active <- pull_survey("active")
-    if (nzchar(trimws(active))) {
-      field_pairs[[chrome$cover_active]] <- lss_yes_no(active, theme)
-    }
   }
 
-  # Optional privacy / tracking settings (anonymized, save partial,
-  # datestamp, IP, referrer). LimeSurvey stores them on the
-  # `surveys` table as Y/N flags. Each row uses the localized yes/no
-  # token so the block reads in the chrome language.
+  # Optional privacy / tracking settings (anonymized, save and resume,
+  # datestamp, IP, referrer). LimeSurvey stores them on the `surveys`
+  # table as Y, N or I (application/models/Survey.php). Each row uses the
+  # localized yes/no token so the block reads in the chrome language. I
+  # means that the survey inherits the setting of its survey group or of
+  # the instance: the file does not say what applies, so no row.
   if (isTRUE(show_privacy_settings)) {
     pull_survey <- function(col) {
       if (is.null(lss$surveys) || !(col %in% names(lss$surveys))) return("")
@@ -167,10 +194,11 @@ lss_render_cover <- function(doc, lss, model, theme,
     yn_row <- function(label, col) {
       raw <- pull_survey(col)
       if (!nzchar(trimws(raw))) return()
+      if (identical(toupper(trimws(raw)), "I")) return()
       field_pairs[[label]] <<- lss_yes_no(raw, theme)
     }
     yn_row(chrome$cover_anonymized,        "anonymized")
-    yn_row(chrome$cover_save_partial,      "save")
+    yn_row(chrome$cover_save_partial,      "allowsave")
     yn_row(chrome$cover_timestamp,         "datestamp")
     yn_row(chrome$cover_ip_recorded,       "ipaddr")
     yn_row(chrome$cover_referrer_recorded, "refurl")
@@ -197,6 +225,8 @@ lss_render_cover <- function(doc, lss, model, theme,
   ft <- flextable::align(ft, align = "left", part = "all")
   ft <- flextable::valign(ft, valign = "top", part = "all")
   ft <- flextable::padding(ft, padding.top = 2, padding.bottom = 2, part = "all")
+  # The labels are chrome; the values are names, codes, counts and dates.
+  ft <- lss_proofing_mark(ft, theme, c("chrome", ""))
   doc <- officer::body_add_par(doc, "", style = "Normal")
   doc <- flextable::body_add_flextable(doc, ft, align = "center")
   doc

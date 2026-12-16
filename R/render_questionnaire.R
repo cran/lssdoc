@@ -1,358 +1,242 @@
-#' Render a LimeSurvey questionnaire to a Word or PDF document
+#' Render a LimeSurvey questionnaire as it reads, to Word or PDF
 #'
-#' Build a professional questionnaire document from a LimeSurvey survey,
-#' displaying up to four languages side by side. Each question becomes a
-#' compact `flextable` with a meta header (variable code, type, mandatory,
-#' filter) shown once, language column headers, the question text per
-#' language, and the subquestion or answer-option rows underneath -- codes
-#' on the left, labels per language on the right. Headings, a metadata
-#' cover page, an optional table of contents, and an optional audit summary
-#' tie the document together. Rendering uses the suggested packages
-#' \pkg{officer} and \pkg{flextable}; both must be installed.
+#' Build a short document that shows a questionnaire the way a respondent
+#' goes through it, in one language: each question with its number and its
+#' text, then its subquestions and its answer options, one per line. The
+#' codes of LimeSurvey are printed in small gray type next to what they
+#' name. It is the copy to read through, and the one to hand to an ethics
+#' committee or a translator. For the full documentation of a survey, with
+#' the type, the filter expression and the attributes of every question and
+#' with several languages side by side, see [render_documentation()].
+#' Rendering uses the suggested package \pkg{officer}, which must be
+#' installed. When \pkg{gdtools} is installed too, it measures the text
+#' to align the codes. Without it the widths are estimated.
 #'
-#' @param input Either a path to a `.lss` file (character string) or a
-#'   pre-parsed `lss` object returned by [read_lss()]. Passing a path
-#'   parses it on the fly. Passing an `lss` object avoids re-parsing
-#'   when the same survey is rendered with different options (e.g.
-#'   multiple language subsets) in the same session.
-#' @param output Character. Path to the file to create. The extension
-#'   determines the output format: `.docx` writes a Word document
-#'   directly, `.pdf` writes a Word document into a temporary location
-#'   and converts it locally via LibreOffice (or Word, on Windows).
-#'   Any other extension is rejected with `lssdoc_bad_output_ext`.
-#' @param languages Character vector of language codes to display,
-#'   **in the order they will appear as columns**. `NULL` (default)
-#'   keeps all languages found in the `.lss` file in the order of the
-#'   `<languages>` section. Acts both as a subset filter and an
-#'   ordering: e.g. `c("en", "fr")` puts English first, `c("fr", "en")`
-#'   puts French first. `languages[1]` is treated as the primary
-#'   language (TOC entries, group fallback). Requesting a language
-#'   absent from the survey is an error (`lssdoc_unknown_language`).
-#' @param template Output style. One of `"cards"` (the default) or
-#'   `"table"`.
-#'   * `"cards"` renders one detached pair of tables per item (meta
-#'     table + item table), stacked vertically, with content
-#'     languages displayed side-by-side in the item table.
-#'   * `"table"` renders a single dense table covering the whole
-#'     document: every variable is one tinted Question row carrying
-#'     `No | Variable | Type | Mand. | Filter`, followed by one or
-#'     more white Value rows. Group banners (and a group's
-#'     description, when the author wrote one) become section rows;
-#'     the column header repeats on every page. The body font
-#'     steps down for three or four languages so the columns stay
-#'     within the portrait content width.
-#' @param layout Reserved for future use. Currently `"auto"` only.
-#' @param show_audit Logical. If `TRUE` (default), include an audit
-#'   summary section near the top and inline markers on questions
-#'   that carry findings. Set to `FALSE` for a clean reading copy.
-#' @param show_help Logical. If `TRUE` (default), include question
-#'   help texts under the question text.
-#' @param show_attrs Character vector of question attributes to surface
-#'   under the question text when present. Default keeps the attributes
-#'   that change how respondents see the item: `"prefix"`, `"suffix"`,
-#'   `"other_replace_text"`, `"validation"`. Add `"exclude_all_others"`
-#'   or `"exclude_all_others_auto"` to also surface the row-level
-#'   exclusivity flags (debug-style). Pass `character(0)` to hide all.
-#' @param show_technical_attrs Logical. If `TRUE`, include technical
-#'   attributes such as `answer_order` and `location_*`. `FALSE` (the
-#'   default) hides them.
-#' @param page_format Page format. One of `"auto"` (the default),
-#'   `"A4-portrait"`, `"A4-landscape"`, or `"A3"`. `"auto"` is
-#'   template-aware and never follows the language count (four languages
-#'   fit on A4 portrait): the `"cards"` template gets A4 portrait, while
-#'   the dense `"table"` template gets A4 landscape, which it needs to
-#'   stay readable. Pass an explicit value to override; selecting a wider
-#'   page makes every panel (meta table, item table, audit/quota tables
-#'   and the dense table) expand automatically to fill the
-#'   content width, in both templates.
-#' @param show_toc Logical. If `TRUE` (default), include a table of
-#'   contents listing the groups (skipped automatically when the
-#'   survey has fewer than two groups). For per-variable navigation,
-#'   use `show_index`.
-#' @param show_index Logical. If `TRUE` (default), append a variable
-#'   index at the end of the document listing every item code with
-#'   its number, sorted alphabetically.
-#' @param show_quotas Logical. If `TRUE` (default), append a quotas
-#'   section (after the end text, before the variable index) listing
-#'   each sampling quota: its localized name, status (active, limit and
-#'   action when full), the membership condition resolved to question
-#'   codes and answer labels, and the localized "quota full" message.
-#'   Skipped when the survey defines no quotas.
-#' @param show_header_title Logical. If `TRUE` (default), show the
-#'   survey title at the top right of every page (one line per
-#'   displayed language, truncated to 80 characters). `FALSE` keeps
-#'   only the `X/Y` page counter at the bottom right.
-#' @param show_source Logical. If `TRUE` (default), show the
-#'   **Source file** name and **Survey ID** rows in the cover
-#'   metadata table. Pass `FALSE` to hide both (e.g. when sharing
-#'   without exposing the LimeSurvey internals).
-#' @param show_item_heading Logical. If `FALSE` (the default), the
-#'   meta table starts each item directly, for a compact layout. If
-#'   `TRUE`, a bold `"N. variable"` heading is added above each item
-#'   for scroll-time navigation.
-#' @param show_raw_filter Logical. If `FALSE` (the default), the
-#'   Filter cell shows only the human-readable form (e.g.
-#'   `Q1 = 1`) -- editorial style, matching ESS / MOSAiCH /
-#'   GESIS conventions. Set to `TRUE` to also surface the raw
-#'   LimeSurvey relevance expression underneath in small italic
-#'   gray (e.g. `!is_empty(Q1.NAOK) && (Q1.NAOK == 1)`), useful for
-#'   QA cross-checks. The raw form is always shown when the plain
-#'   form could not be simplified.
-#' @param show_groups Logical. If `TRUE` (default), show the group
-#'   banners (cards layout) or group rows (table layout). Pass
-#'   `FALSE` to flatten the document into a single sequence of items
-#'   with no section breaks (useful when groups exist only as
-#'   internal organization).
-#' @param show_welcome Logical. If `TRUE` (default), include the
-#'   survey's multilingual welcome text (`surveyls_welcometext`) as
-#'   a side-by-side block (cards) or embedded row (table).
-#' @param show_endtext Logical. If `TRUE` (default), include the
-#'   survey's multilingual end text (`surveyls_endtext`). Same
-#'   treatment as `show_welcome`.
-#' @param show_description Logical. If `TRUE` (default), include the
-#'   survey's multilingual description (`surveyls_description`) --
-#'   the "what this survey is about" intro that LimeSurvey shows
-#'   above the welcome text on the landing page.
-#' @param show_consent Logical. If `TRUE` (default), render a data
-#'   protection and consent block in the front matter (before the
-#'   welcome text): the survey's privacy policy notice
-#'   (`surveyls_policy_notice`) and its consent checkbox label
-#'   (`surveyls_policy_notice_label`), side by side across languages,
-#'   with the checkbox drawn as an empty box. Skipped when the survey
-#'   turns the policy notice off or carries no notice text.
-#' @param show_privacy_settings Logical. If `FALSE` (the default),
-#'   omit the survey-level privacy / tracking flags from the cover.
-#'   Set to `TRUE` to surface `anonymized`, `save` partial,
-#'   `datestamp`, `ipaddr`, and `refurl` rows -- useful for ethics
-#'   committee submissions.
-#' @param show_admin_settings Logical. If `FALSE` (the default),
-#'   omit the survey-level administrative settings. Set to `TRUE`
-#'   to surface `alias`, end URL with description, and `active`
-#'   flag rows.
-#' @param title Optional override of the survey title shown on the
-#'   cover and the top-right header. `NULL` (default) uses the
-#'   per-language titles from the `.lss` survey settings. Pass a
-#'   single string to use the same title in every displayed
-#'   language, or a named character vector keyed by language code
-#'   (e.g. `c(fr = "Mon titre", de = "Mein Titel")`) for per-language
-#'   overrides.
-#' @param logo Optional path (character) to a PNG or JPEG image
-#'   displayed at the top of the cover page. `NULL` (default) keeps
-#'   the cover logo-free, matching the neutral style of
-#'   survey-methodology references (ESS, MOSAiCH, Panel). The `.lss`
-#'   file does not embed a logo, so this image must be supplied by
-#'   the caller.
-#' @param logo_width,logo_height Image dimensions in inches.
-#'   Defaults `1.5` and `0.75`, tuned to a 2:1 logo. Resize or
-#'   pre-crop your image to fit a different aspect ratio.
-#' @param font Optional body font name (character). `NULL` (default)
-#'   keeps Calibri, which is pre-installed on every recent Windows
-#'   Office and metric-substituted with Carlito (OFL) on Mac and
-#'   Linux LibreOffice, so column widths stay stable across
-#'   platforms. Pass any string to override (e.g. `"Source Sans 3"`,
-#'   `"IBM Plex Sans"`, or a corporate brand font); install the font
-#'   on the machine that opens the document, otherwise the reader's
-#'   application substitutes its own fallback face.
-#' @param font_code Optional monospace font name (character) used
-#'   for code-like content: the variable column in each meta table,
-#'   the raw relevance expression under each filter cell, and the
-#'   variable index entries. `NULL` (default) keeps Consolas; pass
-#'   `"JetBrains Mono"` or `"IBM Plex Mono"` for sharper code style.
-#' @param colors Optional named list of hex color overrides for the
-#'   editorial petrol-blue palette. `NULL` (default) keeps the
-#'   package palette intact. Accepted names: `"primary"` (group
-#'   filets, headers text and item top borders), `"accent"`
-#'   (hyperlinks, ORCID iD, URL auto-links, group under-line in
-#'   cards), `"band"` (light header backgrounds), `"band_dark"`
-#'   (the meta-table dark header in cards), `"zebra"` (the
-#'   very-light tint on Question rows in the `table` template),
-#'   `"grid"` (the 0.5 pt border color), `"text"`, `"muted"`. Each
-#'   value must be a hex string (`"#XXXXXX"` or `"#XXX"`). Unknown
-#'   keys are rejected (`lssdoc_bad_colors`). Useful for honoring an
-#'   institutional brand: e.g.
-#'   `colors = list(primary = "#5C9F1A", accent = "#7FA82E")`
-#'   produces a LimeSurvey-green document.
-#' @param authors Optional credit block for the questionnaire's
-#'   designers, displayed on the cover page below the subtitle.
-#'   Each author is shown centered on its own line as
-#'   `Name -- Affiliation`; when an ORCID iD is provided, a smaller
-#'   monospace line below shows `ORCID 0000-0000-0000-0000` as a
-#'   hyperlink to `https://orcid.org/<id>`. Accepts:
-#'   * `NULL` (default): no authorship block.
-#'   * An **unnamed character vector** (`c("Jane Doe", "John Doe")`):
-#'     each entry becomes a line with no affiliation.
-#'   * A **named character vector**
-#'     (`c("Jane Doe" = "HESAV")`): names are authors,
-#'     values are affiliations. Use `""` to render an author without
-#'     affiliation.
-#'   * A **list of named lists** for the full form, e.g.
-#'     `list(list(name = "Jane Doe", affiliation = "HESAV",
-#'     orcid = "0009-0001-2345-6789"), list(name = "John Doe",
-#'     affiliation = "HESAV"))`. The `name` field is required;
-#'     `affiliation` and `orcid` are optional.
-#' @param description Optional free-form text (single string) shown
-#'   on the cover page below the authors block. `NULL` (default)
-#'   omits the block. Useful for a citation hint, a funding
-#'   acknowledgement, a methodology note, or a link to a related
-#'   publication. Line breaks (`\n`) split the block into separate
-#'   centered lines; `http://` and `https://` tokens are rendered
-#'   as clickable hyperlinks.
-#' @param chrome_lang Language used for the **chrome** of the document
-#'   (column headers, row labels, navigation titles, type labels,
-#'   Value descriptors, audit section). One of `"en"`, `"fr"`,
-#'   `"de"`, `"es"`, `"it"`. `NULL` (default) follows `languages[1]`
-#'   when supported, otherwise falls back to `"en"`. Independent
-#'   from `languages`, which controls the survey's content columns:
-#'   e.g. `chrome_lang = "en"` with `languages = c("fr", "en")`
-#'   produces an English-labelled document with French and English
-#'   content. Spanish and Italian translations should be reviewed
-#'   by a native speaker before publishing an official document.
-#' @param variable_names How response-variable names are written, so the
-#'   document matches the data file the reader holds. One of:
-#'   * `"brackets"` (default) -- the exact column names of the
-#'     **CSV / Excel data export**, so the variable index reproduces the
-#'     raw data file column for column: `parent[subq]`,
-#'     `parent[subq][1]` (dual scale), `parent[CH]` / `parent[other]`
-#'     (multiple choice), `parent[59842]` (ranking, by answer id),
-#'     `parent[_Ccomment]` (list-with-comment).
-#'   * `"underscore"` -- the sanitized code form used by the Expression
-#'     Manager / relevance equations and the SPSS / Stata / R exports
-#'     (`parent_subq`, `parent_subq_1`).
-#'   The two-dimensional arrays (array of numbers / texts with a second
-#'   axis) and ranking questions are expanded so every produced column
-#'   appears as its own entry either way.
-#' @param base_size Body type size in points (default `10`). One lever
-#'   scales the whole document: question text, item tables, the meta band,
-#'   the quotas table, the variable index and the cover metadata all
-#'   follow it, while headings and answer/help text keep their relative
-#'   offsets. Useful for a roomier single-language render (e.g. `12`). The
-#'   cover title and subtitle keep their fixed title-page sizes. Accepted
-#'   range: 7 to 16.
+#' @param input Either a path to a `.lss` file or an `lss` object returned
+#'   by [read_lss()].
+#' @param output Path of the file to create. The extension sets the
+#'   format, as in [render_documentation()]: `.docx` writes a Word
+#'   document, `.pdf` converts that document locally with LibreOffice (or
+#'   Word, on Windows).
+#' @param language Language code of the questionnaire to render, one only.
+#'   `NULL` (default) takes the base language of the survey. A survey in
+#'   three languages gives three calls and three files. To see languages
+#'   side by side, use [render_documentation()]. A text that has no
+#'   translation in `language` is printed in the base language and marked
+#'   as not translated, and a warning lists the elements concerned.
+#' @param show_codes Logical. If `TRUE` (default), print the codes of
+#'   LimeSurvey in small gray type: the code of each question, which is
+#'   the name of its variable, the code of each subquestion and of each
+#'   answer option, and the conditions under which a group, a question or
+#'   a subquestion is shown, which are written with those codes
+#'   (`if Q11 = 2`). The formula of a computed question and the array
+#'   filters of a question come with them. `FALSE` removes them all.
+#' @param show_hidden Logical. Whether to print the questions that
+#'   LimeSurvey hides from respondents (attribute `hidden`). Each takes
+#'   one line, without a number. Defaults to `show_codes`, so that
+#'   `show_codes = FALSE` alone gives the copy a respondent reads.
+#' @param show_help Logical. If `TRUE` (default), print the help text of a
+#'   question under its text, followed by the message of its validation
+#'   equation when the question has one. LimeSurvey shows that message
+#'   only with the equation.
+#' @param show_group_description Logical. If `TRUE` (default), print the
+#'   description of a group under its heading.
+#' @param show_toc Logical. If `TRUE` (default), print a table of contents
+#'   of the groups under the title, each group with the numbers of its
+#'   questions. It is skipped when the survey has fewer than two groups.
+#' @param show_description,show_welcome,show_consent,show_endtext Logical,
+#'   all `TRUE` by default. The texts a respondent reads before the first
+#'   question and after the last one: the description of the survey, its
+#'   welcome text, its privacy notice with the label of the consent
+#'   checkbox, and its end text.
+#' @param show_quotas Logical. Whether to end the document with the quotas
+#'   of the survey: for each quota its condition, its limit, what happens
+#'   when it is full and the message the respondent then reads. Defaults to
+#'   `show_codes`, because a quota is written with the codes. A survey
+#'   without quota gets no section.
+#' @param max_options Number of answer options a long list is cut down to,
+#'   `12` by default, which keeps a scale from 0 to 10 with a "does not
+#'   apply" option complete. An abridged list keeps half of these options
+#'   from its start and half from its end, around an ellipsis, and gives
+#'   the total. A list is abridged only when that makes it shorter, so a
+#'   list of `max_options + 1` options is still printed in full. `Inf`
+#'   never abridges. The rows of an array are always printed in full.
+#' @param title Title of the document. `NULL` (default) takes the title of
+#'   the survey in `language`.
+#' @param subtitle Line printed under the title. `NULL` (default) prints
+#'   "Questionnaire" in the chrome language. The `.lss` file stores no
+#'   subtitle.
+#' @param logo Optional path to a PNG or JPEG image printed above the
+#'   title. The `.lss` file embeds no logo.
+#' @param logo_width,logo_height Size of the logo in inches, `1.5` and
+#'   `0.75` by default.
+#' @param font,font_code Body font and font of the codes. `NULL` (default)
+#'   keeps Calibri and Consolas, as in [render_documentation()].
+#' @param colors Optional named list of hex colors, with the names
+#'   [render_documentation()] accepts. This document uses `"primary"` for
+#'   its title, its headings and the question numbers, `"accent"` for the
+#'   links of the table of contents, `"text"` for what is asked and
+#'   `"muted"` for the codes.
+#' @param chrome_lang Language of the labels the document adds, such as
+#'   "Answer:", "For each row:" and the legend: one of `"en"`, `"fr"`,
+#'   `"de"`, `"es"`, `"it"`. `NULL` (default) follows `language` when it
+#'   is one of them and falls back to `"en"`. With `language = "de"` and
+#'   `chrome_lang = "fr"` the questions are in German and the labels in
+#'   French.
+#' @param proofing_lang Language declared to Word for its spelling checker
+#'   and its hyphenation, as a tag such as `"fr-CH"` or `"de-CH"`. `NULL`
+#'   (default) derives it from `language`: `fr` gives `fr-FR`.
+#' @param base_size Size of the question text in points, `10` by default.
+#'   Every other size follows from it. Accepted range: 7 to 16.
+#' @param toc_page_numbers Logical. If `TRUE`, each entry of the table of
+#'   contents ends with its page number, after a dot leader. Word fills
+#'   in the numbers when it updates the fields of the document, which it
+#'   offers to do on opening. LibreOffice computes them when it lays out
+#'   the document, so a PDF has them. Default `FALSE`.
+#' @param ... Not used. It catches the arguments of the function that
+#'   carried this name before lssdoc 0.4.0, now [render_documentation()],
+#'   so that the error can name that function.
 #'
-#' @section "LimeSurvey last save" date on the cover:
-#' The cover metadata table carries a row labelled
-#' *"LimeSurvey last save"* (or its localized equivalent). It is read
-#' verbatim from the `surveys.lastmodified` column of the `.lss`,
-#' which is the only timestamp LimeSurvey writes into the export --
-#' no other table (`questions`, `question_l10ns`, `answer_l10ns`,
-#' `groups`, etc.) carries a per-row modification date. The row is
-#' named "last save" rather than "last modified" because LimeSurvey
-#' only bumps that field reliably when the user clicks **Save** on a
-#' survey-level form (Settings tab); editing a question text, an
-#' answer label, or a translation through the Question Editor does
-#' **not** consistently update it across LimeSurvey versions. If the
-#' date looks stale relative to your most recent edits, the
-#' workaround is to open *Survey settings* in LimeSurvey, click
-#' **Save** (no other change needed), then re-export the `.lss`. The
-#' next render will show the bumped timestamp.
+#' @section What the document shows:
+#' Questions are numbered from 1 to n as in [render_documentation()], one
+#' number per question put to the respondent. A text display and an
+#' equation keep their place without a number, and the left column says
+#' "text" or "computed" where the number would be. A mandatory question
+#' carries an asterisk after its text.
 #'
-#' @section Field-update prompt in Word:
-#' Opening the rendered `.docx` in Microsoft Word may surface a
-#' security-style prompt: *"This document contains fields that may
-#' refer to other files. Do you want to update the fields in this
-#' document?"*. This is expected: the package marks the page-number
-#' and bookmark-reference fields as needing a refresh so the footer
-#' shows the correct page count and the table of contents links
-#' resolve to the right pages on first open (this is also what makes
-#' headless PDF conversion via LibreOffice produce correctly
-#' paginated output without a manual F9). Clicking **Yes** is safe --
-#' the document has no `INCLUDETEXT`, `INCLUDEPICTURE`-linked, or DDE
-#' fields; the only external links are the ORCID and DOI URLs in the
-#' cover credits, which are static `HYPERLINK` targets and not fetched
-#' on update.
+#' The answer options come below the question, one per line. A multiple
+#' choice lists its options and says that several answers are possible. An
+#' array lists its rows, then the options that apply to each row. A yes/no
+#' question and a gender question list the two options LimeSurvey builds
+#' in. A 5-point choice gives its positions on one line, "1 2 3 4 5", and
+#' an array of 5-point or 10-point choices does the same under its rows.
+#' An array of numbers or of texts lists its rows, then its columns, then
+#' what each cell takes: "For each row and each column: number from 0 to
+#' 10". A question without options says what it expects, for instance
+#' "Answer: number", with the prefix and the suffix of the input field
+#' when it has them.
 #'
-#' @section PDF output:
-#' When `output` ends in `.pdf`, the function first renders a `.docx`
-#' to a temporary location and then converts it locally via
-#' LibreOffice headless (or Word on Windows). LibreOffice
-#' (`soffice` executable) must be installed and on `PATH`; otherwise
-#' a classed error explains how to install it. Conversion stays on
-#' the user's machine: no upload, no network call. LibreOffice
-#' headless does not refresh Word field values (TOC, page counts)
-#' during conversion, so the table of contents may appear empty in
-#' the converted PDF. To obtain a PDF with a populated TOC, render to
-#' `.docx` instead, open it in Word (the TOC refreshes automatically)
-#' and use `File > Save As > PDF`.
+#' The conditions set in LimeSurvey are printed with the codes, in the
+#' same gray type: after the code of a question ("if Q11 = 2"), after the
+#' label of a subquestion and under the title of a group ("Group shown if
+#' Q11 = 2"). A condition that cannot be put in that plain form shows as
+#' "filtered", or "Group with a filter" for a group:
+#' [render_documentation()] prints its expression. An array filter, which
+#' shows or hides a row or an option after the answers given to another
+#' question, takes a line above the rows or the options: "Shown only if
+#' chosen in Q5", or "Hidden if chosen in Q5". A computed question gives
+#' its formula after its code ("score = Q1 + Q2"), as LimeSurvey holds it.
+#'
+#' What the respondent only reads (the welcome text, the privacy notice,
+#' the text displays, the group descriptions) is set in gray and
+#' justified. What is asked is left-aligned.
+#'
+#' The quotas of the survey close the document, each with its condition,
+#' its limit and the message shown when it is full.
+#'
+#' The type of a question, its attributes, the audit and the variable
+#' index belong to [render_documentation()].
+#'
+#' @section Change in lssdoc 0.4.0:
+#' Before 0.4.0, `render_questionnaire()` rendered the full documentation
+#' of a survey. That function is now [render_documentation()], with the
+#' same arguments. A call that passes one of those arguments here
+#' (`languages`, `template`, `show_audit` and the others) stops with an
+#' error that names it. During the 0.4.x releases the first call of a
+#' session prints a message that recalls the change.
 #'
 #' @return The `output` path, invisibly.
 #'
-#' @seealso [render_audit()] for the audit-only document;
-#'   [audit_lss()] to inspect findings in the console without
-#'   rendering; [read_lss()] to pre-parse a `.lss` file once and
-#'   render multiple variants.
+#' @seealso [render_documentation()] for the full documentation of a
+#'   survey; [render_audit()] for the audit report; [read_lss()] to parse
+#'   a survey once and render it several times.
 #'
 #' @examples
-#' \dontrun{
-#' file <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
-#'
-#' # One-shot: parse + render Word document
-#' render_questionnaire(file, tempfile(fileext = ".docx"))
-#'
-#' # Same call, PDF output (format inferred from extension)
-#' render_questionnaire(file, tempfile(fileext = ".pdf"))
-#'
-#' # Parse once, render several variants without re-parsing
-#' lss <- read_lss(file)
-#' render_questionnaire(lss, tempfile(fileext = ".docx"),
-#'                      languages = "en")
-#' render_questionnaire(lss, tempfile(fileext = ".docx"),
-#'                      template = "table",
-#'                      languages = c("en", "fr"))
-#'
-#' # Branded cover with authors block and palette override
-#' render_questionnaire(
-#'   lss,
-#'   tempfile(fileext = ".docx"),
-#'   template    = "table",
-#'   chrome_lang = "en",
-#'   colors      = list(primary = "#5C9F1A", accent = "#7FA82E"),
-#'   authors     = list(
-#'     list(name = "Jane Doe", affiliation = "HESAV",
-#'          orcid = "0009-0001-2345-6789"),
-#'     list(name = "John Doe", affiliation = "HESAV",
-#'          orcid = "0009-0002-3456-7890")
+#' \donttest{
+#' if (requireNamespace("officer", quietly = TRUE)) {
+#'   lss <- read_lss(
+#'     system.file("extdata", "demo_survey.lss", package = "lssdoc")
 #'   )
-#' )
+#'
+#'   # The questionnaire in the base language of the survey
+#'   out <- tempfile(fileext = ".docx")
+#'   render_questionnaire(lss, out)
+#'
+#'   # The German version without codes: the copy a respondent reads
+#'   out_de <- tempfile(fileext = ".docx")
+#'   render_questionnaire(lss, out_de, language = "de", show_codes = FALSE)
+#'
+#'   unlink(c(out, out_de))
+#' }
 #' }
 #' @export
 render_questionnaire <- function(
   input,
   output,
-  languages = NULL,
-  template = c("cards", "table"),
-  layout = c("auto", "side-by-side", "stacked"),
-  show_audit = TRUE,
+  language = NULL,
+  show_codes = TRUE,
+  show_hidden = show_codes,
   show_help = TRUE,
-  show_attrs = c("prefix", "suffix", "other_replace_text", "validation"),
-  show_technical_attrs = FALSE,
-  page_format = c("auto", "A4-portrait", "A4-landscape", "A3"),
+  show_group_description = TRUE,
   show_toc = TRUE,
-  show_index = TRUE,
-  show_quotas = TRUE,
-  show_header_title = TRUE,
-  show_source = TRUE,
-  show_item_heading = FALSE,
-  show_raw_filter = FALSE,
-  show_groups = TRUE,
-  show_welcome = TRUE,
-  show_endtext = TRUE,
   show_description = TRUE,
+  show_welcome = TRUE,
   show_consent = TRUE,
-  show_privacy_settings = FALSE,
-  show_admin_settings = FALSE,
+  show_endtext = TRUE,
+  show_quotas = show_codes,
+  max_options = 12L,
   title = NULL,
+  subtitle = NULL,
   logo = NULL,
   logo_width = 1.5,
   logo_height = 0.75,
   font = NULL,
   font_code = NULL,
   colors = NULL,
-  authors = NULL,
-  description = NULL,
   chrome_lang = NULL,
-  variable_names = c("brackets", "underscore"),
-  base_size = 10L
+  proofing_lang = NULL,
+  base_size = 10L,
+  toc_page_numbers = FALSE,
+  ...
 ) {
+  # `...` only catches the arguments of the function that carried this name
+  # before 0.4.0. Checked first, before the survey is read, so that an old
+  # call stops on the rename and not on some later argument.
+  dots <- names(match.call(expand.dots = FALSE)$...)
+  n_dots <- length(match.call(expand.dots = FALSE)$...)
+  if (n_dots > 0L) {
+    if (is.null(dots)) dots <- rep("", n_dots)
+    old <- setdiff(
+      names(formals(render_documentation)),
+      names(formals(render_questionnaire))
+    )
+    renamed <- dots[dots %in% old]
+    if (length(renamed) > 0L) {
+      name <- renamed[1]
+      lssdoc_abort(
+        c(
+          "{.arg {name}} is an argument of {.fn render_documentation}, the new name of the function that rendered the full document before lssdoc 0.4.0.",
+          "i" = paste0(
+            "Since 0.4.0, {.fn render_questionnaire} renders the questionnaire as it reads, in one language.",
+            if (identical(name, "languages")) " Its argument is {.arg language}." else ""
+          )
+        ),
+        class = "lssdoc_function_renamed"
+      )
+    }
+    unknown <- dots[nzchar(dots)]
+    if (length(unknown) > 0L) {
+      lssdoc_abort(
+        "{.arg {unknown}} {?is/are} not {?an argument/arguments} of {.fn render_questionnaire}.",
+        class = "lssdoc_unknown_argument"
+      )
+    }
+    lssdoc_abort(
+      "{.fn render_questionnaire} takes no unnamed argument after {.arg output}.",
+      class = "lssdoc_unknown_argument"
+    )
+  }
+
   lss <- lss_resolve_input(input)
   if (!is.character(output) || length(output) != 1L || is.na(output)) {
     lssdoc_abort(
@@ -360,10 +244,127 @@ render_questionnaire <- function(
       class = "lssdoc_bad_output"
     )
   }
-  args <- mget(setdiff(names(formals()), "input"))
-  args$lss <- lss
+  format <- lss_detect_output_format(output)
+
+  # One content language per document.
+  if (is.null(language)) {
+    language <- lss$base_language
+    if (is.null(language) || is.na(language) || !nzchar(language)) {
+      language <- lss$languages[1]
+    }
+  }
+  if (!is.character(language) || anyNA(language) || length(language) == 0L) {
+    lssdoc_abort(
+      "{.arg language} must be {.code NULL} or a single language code.",
+      class = "lssdoc_bad_language"
+    )
+  }
+  if (length(language) > 1L) {
+    lssdoc_abort(
+      c(
+        "{.arg language} must be a single language code, not {length(language)}.",
+        "i" = "A survey in several languages gives one document per language.",
+        "i" = "To see languages side by side, use {.fn render_documentation}."
+      ),
+      class = "lssdoc_one_language"
+    )
+  }
+  lss_resolve_languages(lss, language)
+
+  flags <- list(
+    show_codes = show_codes, show_hidden = show_hidden, show_help = show_help,
+    show_group_description = show_group_description, show_toc = show_toc,
+    show_description = show_description, show_welcome = show_welcome,
+    show_consent = show_consent, show_endtext = show_endtext,
+    show_quotas = show_quotas, toc_page_numbers = toc_page_numbers
+  )
+  for (flag in names(flags)) {
+    value <- flags[[flag]]
+    if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+      lssdoc_abort(
+        "{.arg {flag}} must be {.code TRUE} or {.code FALSE}.",
+        class = "lssdoc_bad_flag"
+      )
+    }
+  }
+  if (!is.numeric(max_options) || length(max_options) != 1L ||
+      is.na(max_options) || max_options < 2 ||
+      (is.finite(max_options) && max_options != round(max_options))) {
+    lssdoc_abort(
+      "{.arg max_options} must be a whole number of at least 2, or {.code Inf}.",
+      class = "lssdoc_bad_max_options"
+    )
+  }
+  if (!is.null(title) &&
+      (!is.character(title) || length(title) == 0L || anyNA(title))) {
+    lssdoc_abort(
+      "{.arg title} must be {.code NULL} or a string.",
+      class = "lssdoc_bad_title"
+    )
+  }
+  if (!is.null(subtitle) &&
+      (!is.character(subtitle) || length(subtitle) != 1L || is.na(subtitle))) {
+    lssdoc_abort(
+      "{.arg subtitle} must be {.code NULL} or a single string.",
+      class = "lssdoc_bad_subtitle"
+    )
+  }
+  lss_validate_logo(logo)
+  lss_validate_font(font, "font")
+  lss_validate_font(font_code, "font_code")
+  colors <- lss_validate_colors(colors)
+  chrome_lang <- lss_resolve_chrome_lang(chrome_lang, language)
+  if (!is.null(proofing_lang) &&
+      (!is.character(proofing_lang) || length(proofing_lang) != 1L ||
+       is.na(proofing_lang) ||
+       !grepl("^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$", proofing_lang))) {
+    lssdoc_abort(
+      c(
+        "{.arg proofing_lang} must be {.code NULL} or a language tag such as {.val fr-CH}.",
+        "i" = "Got {.val {proofing_lang}}."
+      ),
+      class = "lssdoc_bad_proofing_lang"
+    )
+  }
+  proofing_lang <- lss_q_proofing_lang(language, proofing_lang)
+  base_size <- lss_validate_base_size(base_size)
+  if (!requireNamespace("officer", quietly = TRUE)) {
+    lssdoc_abort(                                       # nocov start
+      c(
+        "Rendering a {.file .docx} document requires the {.pkg officer} package.",
+        "i" = "Install it with {.run install.packages(\"officer\")}."
+      ),
+      class = "lssdoc_missing_suggest"
+    )                                                   # nocov end
+  }
+
+  # The name changed meaning in 0.4.0: say so once per session, during the
+  # 0.4.x releases.
+  rlang::inform(
+    paste(
+      "Since lssdoc 0.4.0, render_questionnaire() renders the questionnaire",
+      "as it reads, in one language. The full documentation now comes from",
+      "render_documentation()."
+    ),
+    .frequency = "once",
+    .frequency_id = "lssdoc_render_questionnaire_0.4.0"
+  )
+
+  args <- list(
+    lss = lss, output = output, language = language,
+    show_codes = show_codes, show_hidden = show_hidden, show_help = show_help,
+    show_group_description = show_group_description, show_toc = show_toc,
+    show_description = show_description, show_welcome = show_welcome,
+    show_consent = show_consent, show_endtext = show_endtext,
+    show_quotas = show_quotas,
+    max_options = max_options, title = title, subtitle = subtitle,
+    logo = logo, logo_width = logo_width, logo_height = logo_height,
+    font = font, font_code = font_code, colors = colors,
+    chrome_lang = chrome_lang, proofing_lang = proofing_lang,
+    base_size = base_size, toc_page_numbers = toc_page_numbers
+  )
   do.call(
-    if (identical(lss_detect_output_format(output), "pdf"))
+    if (identical(format, "pdf"))
       .render_questionnaire_pdf
     else
       .render_questionnaire_docx,
@@ -371,24 +372,7 @@ render_questionnaire <- function(
   )
 }
 
-#' Detect the output format from the file extension
-#'
-#' @keywords internal
-#' @noRd
-lss_detect_output_format <- function(output) {
-  ext <- tolower(tools::file_ext(output))
-  if (identical(ext, "docx")) return("docx")
-  if (identical(ext, "pdf")) return("pdf")
-  lssdoc_abort(
-    c(
-      "Output path must end in {.file .docx} or {.file .pdf}.",
-      "x" = "Got {.file {basename(output)}}."
-    ),
-    class = "lssdoc_bad_output_ext"
-  )
-}
-
-#' Render a questionnaire as PDF via a temporary .docx
+#' Render the readable questionnaire as PDF via a temporary .docx
 #'
 #' @keywords internal
 #' @noRd

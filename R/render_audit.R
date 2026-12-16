@@ -26,7 +26,7 @@
 #'   `1.5` and `0.75`, tuned to a 2:1 logo. Resize or pre-crop your
 #'   image to fit a different aspect ratio.
 #' @param font Optional body font name (character). `NULL` (default)
-#'   keeps Calibri. See [render_questionnaire()] for guidance on
+#'   keeps Calibri. See [render_documentation()] for guidance on
 #'   overrides.
 #' @param font_code Optional monospace font (character) used for
 #'   code-like content (variable codes, raw expressions). `NULL`
@@ -34,19 +34,28 @@
 #' @param colors Optional named list of hex color overrides for the
 #'   editorial petrol-blue palette. `NULL` (default) keeps the
 #'   package palette intact. Same shape and accepted names as in
-#'   [render_questionnaire()].
+#'   [render_documentation()].
 #' @param authors,description Optional cover-page credit block
 #'   (`authors`) and free-form note (`description`). `NULL` (default)
-#'   for both. Same shapes as in [render_questionnaire()].
+#'   for both. Same shapes as in [render_documentation()].
 #' @param chrome_lang Language used for the document chrome (column
 #'   headers, row labels, audit section). One of `"en"`, `"fr"`,
 #'   `"de"`, `"es"`, `"it"`. `NULL` (default) follows `languages[1]`
 #'   when supported, otherwise falls back to `"en"`.
+#' @param proofing_lang `NULL`, or the language tags that the languages of
+#'   the report declare to Word, so that its spelling checker follows each
+#'   text: a vector named by language code, `c(fr = "fr-CH", de = "de-CH")`,
+#'   or a single tag for a survey in one language. The first language goes
+#'   to the whole report, the labels to the language of `chrome_lang`. A
+#'   language without a tag of its own derives it from its code (`"fr"`
+#'   gives `"fr-FR"`, `"de-CH"` stays as it is). Word does not check the
+#'   codes and the expressions.
 #'
 #' @return The `output` path, invisibly.
 #'
 #' @seealso [audit_lss()] to inspect the same findings in the console;
-#'   [render_questionnaire()] for the full questionnaire document.
+#'   [render_documentation()] for the full questionnaire document;
+#'   [render_questionnaire()] for the questionnaire as it reads.
 #'
 #' @examples
 #' \dontrun{
@@ -73,7 +82,8 @@ render_audit <- function(
   colors = NULL,
   authors = NULL,
   description = NULL,
-  chrome_lang = NULL
+  chrome_lang = NULL,
+  proofing_lang = NULL
 ) {
   lss <- lss_resolve_input(input)
   if (!is.character(output) || length(output) != 1L || is.na(output)) {

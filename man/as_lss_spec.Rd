@@ -46,7 +46,8 @@ descriptions, question wordings and help, option, row and column labels,
 the "other" label and the quota name and message, each taken per language
 from the \verb{*_l10ns} tables. HTML is flattened to plain text -- paragraphs
 and \verb{<br>} become line breaks, inline marks are dropped -- and every field
-that really carried markup is named in the lossy warning.
+that really carried markup is named in the lossy warning. The text of
+an equation is kept as the file has it.
 \item \strong{Languages}: all the survey's languages, the base language
 (\code{surveys.language}) first, as \code{\link[=lss_spec]{lss_spec()}} requires. A text missing in a
 language is filled from the base language and reported: real exports do
@@ -57,19 +58,47 @@ the direction (\code{"help of question Q1 [fr, from en]"}), so the
 translations a survey drafted in another language already has are never
 thrown away.
 \item \strong{Structure}: options, rows and columns from \code{answers} and
-\code{subquestions}; the native "other" option from \code{other = "Y"} and
+\code{subquestions}, the columns of an array of texts or of numbers from
+the subquestions of scale 1; the native "other" option from
+\code{other = "Y"} and
 \code{other_replace_text}; exclusive options from \code{exclude_all_others}; the cap
 from \code{max_answers}; the "other" position from \code{other_position} and
 \code{other_position_code}. Every other question attribute passes through
-unchanged into the question's \code{attributes}.
-\item \strong{Filters}: the three equations \code{\link[=write_lss]{write_lss()}} emits -- \code{Q.NAOK == "1"},
-\verb{(Q.NAOK == "1" or Q.NAOK == "-oth-")} and
-\code{count(Q_1.NAOK, ...) >= n} -- are translated back into \code{Q = 1},
-\verb{Q in [1, autre]} and \code{count(Q) >= n}, with or without \code{.NAOK}.
+unchanged into the question's \code{attributes}, except the order of a
+ranking, described next.
+\item \strong{Rankings}: the items of a ranking are read from the subquestions,
+where LimeSurvey has stored them since 7.0.0, and from the answer
+options in a file of an earlier version. The order of the items is
+handed as \code{subquestion_order}, the attribute LimeSurvey 7.14.0 reads:
+\code{random} when \code{random_order} is 1, else the value of
+\code{subquestion_order}, or of \code{answer_order} in a file of an earlier
+version. \code{random_order} and \code{answer_order} are not passed on.
+\item \strong{Equations}: the expression of an equation stays where the file has
+it, in the question text or in the attribute \code{equation}. LimeSurvey
+never enforces mandatory on an equation and \code{\link[=lss_spec]{lss_spec()}} refuses it,
+so a file that sets it is converted without it, with a note in the
+lossy warning.
+\item \strong{Filters}: the equations \code{\link[=write_lss]{write_lss()}} emits are translated back
+into the five forms of the spec: \code{Q.NAOK == "1"} into \code{Q = 1},
+\code{(is_empty(Q.NAOK) || Q.NAOK != "1")} into \code{Q != 1},
+\verb{(Q.NAOK == "1" or Q.NAOK == "-oth-")} into \verb{Q in [1, autre]},
+\code{count(Q_1.NAOK, ...) >= n} into \code{count(Q) >= n}, and
+\code{Q_A.NAOK == "Y"} into \code{Q[A] = Y} (with its \code{!=} form, \code{Q[A] != Y}).
+So are the spellings of LimeSurvey's condition designer that select
+the same respondents, such as
+\code{(((!is_empty(Q.NAOK) && (Q.NAOK == 1))))}: a value quoted or bare,
+the guard \code{!is_empty()} or \code{is_empty()} on the same question, the
+"Not checked" of a box (\code{is_empty(Q_A.NAOK)}), nested parentheses,
+\code{and} or \code{&&}, \code{or} or \code{||}.
 \item \strong{Quotas}: a single-member quota with the terminate action becomes a
 \code{code = value} condition on its question -- on any kind holding a single
 coded answer, the implicit scales included, so a quota on the gender
 question (\code{M} / \code{F}) converts like a quota on a declared option code.
+\item \strong{Encryption}: a question stored encrypted (\code{encrypted = "Y"}) gets
+\code{encrypted = TRUE}. LimeSurvey applies the flag of the question to
+every column of its answers and never reads the flag of a
+subquestion, so a subquestion flag other than \code{"N"} is noted. On a
+text display, which stores no answer, the flag is noted and dropped.
 }
 }
 
@@ -78,14 +107,15 @@ question (\code{M} / \code{F}) converts like a quota on a declared option code.
 Each of the following is one row of the unconvertible report (question
 code, item, reason), and all of them are listed at once:
 \itemize{
-\item a question whose type is not authorable -- the eight deferred LimeSurvey
-types (\code{P}, \code{H}, \code{1}, \verb{;}, \code{:}, \code{*}, \code{|}, \code{I}) and any unknown one;
+\item a question whose type is not authorable -- the six deferred LimeSurvey
+types (\code{P}, \code{H}, \code{1}, \code{|}, \code{I}, \code{J}) and any unknown one;
 \item a question code that is not a spec code, or a duplicate of an earlier one;
 \item a question or option with no wording in the base language, or a shape the
 \code{\link[=lss_spec]{lss_spec()}} validator refuses (too few options, an array without rows or
 columns, a cap larger than the option list);
-\item a display condition in any other form than the three above -- a
-hand-written equation is never guessed at;
+\item a display condition in any other form -- a condition on two
+questions, a comparison other than \code{==} and \code{!=}, an empty value,
+another function: an equation is never guessed at;
 \item a quota combining several questions, built on a question the spec cannot
 target, or carrying an action other than "terminate";
 \item a group with no title in the base language (its questions go with it),
@@ -98,10 +128,16 @@ and \code{\link[=write_lss]{write_lss()}} would silently replace by its own cons
 changes what the respondent meets: a group display equation
 (\code{groups.grelevance}) or randomization, a per-subquestion relevance (an
 array filter), a validation regex (\code{preg}), per-question JavaScript
-(\code{question_l10ns.script}), encrypted storage (\code{encrypted}). The columns
-that change nothing a respondent sees -- assessment values,
-\code{same_default}, \code{modulename}, \code{same_script}, a quota URL description --
-are noted in the lossy warning instead;
+(\code{question_l10ns.script}). The columns that change nothing a
+respondent sees -- assessment values, \code{same_default}, \code{modulename},
+\code{same_script}, the flag \code{encrypted} of a subquestion, a quota URL
+description -- are noted in the lossy warning instead;
+\item the default values of the questions, where LimeSurvey applies them: a
+specification has no field for a default value and \code{\link[=write_lss]{write_lss()}}
+writes none, so the field a question fills in advance would be empty.
+One row names the questions that hold one. A default value LimeSurvey
+does not apply, on a ranking or an array of numbers for instance, is
+noted in the lossy warning instead;
 \item a multilingual survey that does not declare its base language: a
 specification's first language IS its base language, and \verb{<languages>}
 lists the base one last.

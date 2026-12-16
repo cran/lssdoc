@@ -16,7 +16,8 @@ render_audit(
   colors = NULL,
   authors = NULL,
   description = NULL,
-  chrome_lang = NULL
+  chrome_lang = NULL,
+  proofing_lang = NULL
 )
 }
 \arguments{
@@ -44,7 +45,7 @@ the cover logo-free.}
 image to fit a different aspect ratio.}
 
 \item{font}{Optional body font name (character). \code{NULL} (default)
-keeps Calibri. See \code{\link[=render_questionnaire]{render_questionnaire()}} for guidance on
+keeps Calibri. See \code{\link[=render_documentation]{render_documentation()}} for guidance on
 overrides.}
 
 \item{font_code}{Optional monospace font (character) used for
@@ -54,16 +55,25 @@ code-like content (variable codes, raw expressions). \code{NULL}
 \item{colors}{Optional named list of hex color overrides for the
 editorial petrol-blue palette. \code{NULL} (default) keeps the
 package palette intact. Same shape and accepted names as in
-\code{\link[=render_questionnaire]{render_questionnaire()}}.}
+\code{\link[=render_documentation]{render_documentation()}}.}
 
 \item{authors, description}{Optional cover-page credit block
 (\code{authors}) and free-form note (\code{description}). \code{NULL} (default)
-for both. Same shapes as in \code{\link[=render_questionnaire]{render_questionnaire()}}.}
+for both. Same shapes as in \code{\link[=render_documentation]{render_documentation()}}.}
 
 \item{chrome_lang}{Language used for the document chrome (column
 headers, row labels, audit section). One of \code{"en"}, \code{"fr"},
 \code{"de"}, \code{"es"}, \code{"it"}. \code{NULL} (default) follows \code{languages[1]}
 when supported, otherwise falls back to \code{"en"}.}
+
+\item{proofing_lang}{\code{NULL}, or the language tags that the languages of
+the report declare to Word, so that its spelling checker follows each
+text: a vector named by language code, \code{c(fr = "fr-CH", de = "de-CH")},
+or a single tag for a survey in one language. The first language goes
+to the whole report, the labels to the language of \code{chrome_lang}. A
+language without a tag of its own derives it from its code (\code{"fr"}
+gives \code{"fr-FR"}, \code{"de-CH"} stays as it is). Word does not check the
+codes and the expressions.}
 }
 \value{
 The \code{output} path, invisibly.
@@ -91,5 +101,6 @@ render_audit("survey.lss", "qa.pdf")
 }
 \seealso{
 \code{\link[=audit_lss]{audit_lss()}} to inspect the same findings in the console;
-\code{\link[=render_questionnaire]{render_questionnaire()}} for the full questionnaire document.
+\code{\link[=render_documentation]{render_documentation()}} for the full questionnaire document;
+\code{\link[=render_questionnaire]{render_questionnaire()}} for the questionnaire as it reads.
 }

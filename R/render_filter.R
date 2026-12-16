@@ -11,6 +11,10 @@
 #'
 #' Recognized patterns:
 #' * `is_empty(X.NAOK)` -> "X is empty"
+#' * `is_noanswer(X.NAOK, X.sgqa)` -> "X is empty" (the condition "No
+#'   answer" on a list, gender, yes/no or five-point question, as
+#'   LimeSurvey 7.14.0 compiles it where earlier releases wrote
+#'   `is_empty(X.NAOK)`)
 #' * `!is_empty(X.NAOK)` -> "X is answered"
 #' * `strlen(X.NAOK) == 0` -> "X is empty"; `strlen(X.NAOK) > 0` ->
 #'   "X is answered" (the same predicates written via string length)
@@ -58,7 +62,10 @@ lss_humanize_relevance <- function(x, theme = NULL) {
   # - `strlen(X.NAOK) > 0` is the LimeSurvey idiom for "answered";
   #   `strlen(X.NAOK) == 0` for "empty". Map both to the same chrome
   #   strings as `is_empty()`.
+  # - A condition typed by hand (`workstatus == "1" and age > 25`) is
+  #   read as its `.NAOK` form: see lss_canonical_relevance().
   s <- gsub("\\bthat\\.([A-Za-z0-9_]+)", "\\1", s, perl = TRUE)
+  s <- lss_canonical_relevance(s)
   s <- gsub("\\bintval\\s*\\(\\s*([A-Za-z0-9_]+\\.NAOK)\\s*\\)", "\\1",
             s, perl = TRUE)
   s <- gsub("\\bregexMatch\\s*\\(\\s*\"([^\"]*)\"\\s*,\\s*([A-Za-z0-9_]+)\\.NAOK\\s*\\)",
@@ -113,7 +120,16 @@ lss_humanize_relevance <- function(x, theme = NULL) {
   # "a \u2264 X \u2264 b" (and the strict variants).
   s <- lss_collapse_range(s)
 
-  # Step 4: predicate forms.
+  # Step 4: predicate forms. The condition designer of LimeSurvey 7.14.0
+  # writes the condition "No answer" on a question of type L, O, G, Y or 5
+  # as `is_noanswer(X.NAOK, X.sgqa)` (`ConvertConditionsToRelevance()`,
+  # em_manager_helper.php, l. 1124-1127), where earlier releases wrote
+  # `is_empty(X.NAOK)`: it reads as the same predicate. The two differ
+  # only when X is on the same page, where an untouched question does not
+  # count and the "No answer" option must be ticked.
+  s <- gsub(paste0("(?<!!)\\bis_noanswer\\(\\s*([A-Za-z0-9_]+)\\.NAOK\\s*,",
+                   "\\s*\\1\\.sgqa\\s*\\)"),
+            paste0("\\1 ", chrome$empty), s, perl = TRUE)
   s <- gsub("!\\s*is_empty\\(([A-Za-z0-9_]+)\\.NAOK\\)",
             paste0("\\1 ", chrome$answered), s, perl = TRUE)
   s <- gsub("\\bis_empty\\(([A-Za-z0-9_]+)\\.NAOK\\)",
@@ -132,6 +148,39 @@ lss_humanize_relevance <- function(x, theme = NULL) {
   s <- gsub("\\s*==\\s*", " = ", s)
   s <- lss_strip_outer_parens(s)
   trimws(s)
+}
+
+#' Read a condition typed by hand as its `.NAOK` form
+#'
+#' Outside double-quoted strings only: the words `and` / `or` (any case,
+#' between spaces) become `&&` / `||`, and a bare variable name directly
+#' followed by a comparison operator (`==`, `!=`, `>=`, `<=`, `>`, `<`)
+#' becomes `X.NAOK`. A name inside a function call, a literal on the left
+#' of the operator and the textual operators (`eq`, `lt`, ...) are left
+#' as they are.
+#'
+#' @param s A relevance expression.
+#' @return The expression, with the strings untouched.
+#' @keywords internal
+#' @noRd
+lss_canonical_relevance <- function(s) {
+  # The strings are set aside, their quotes kept, so that nothing inside
+  # them is read and a name next to a quote is still seen as such.
+  str_re <- "\"(?:[^\"\\\\]|\\\\.)*\""
+  strings <- regmatches(s, gregexpr(str_re, s, perl = TRUE))[[1]]
+  if (length(strings)) {
+    s <- gsub(str_re, "\"\001\"", s, perl = TRUE)
+  }
+  s <- gsub(" (?i:and) ", " && ", s, perl = TRUE)
+  s <- gsub(" (?i:or) ", " || ", s, perl = TRUE)
+  s <- gsub("(?<![.\\w\"'])([A-Za-z][A-Za-z0-9_]*)(?=\\s*(?:==|!=|>=|<=|>|<))",
+            "\\1.NAOK", s, perl = TRUE)
+  if (length(strings)) {
+    parts <- strsplit(s, "\001", fixed = TRUE)[[1]]
+    inner <- substr(strings, 2L, nchar(strings) - 1L)
+    s <- paste0(parts[1], paste0(inner, parts[-1], collapse = ""))
+  }
+  s
 }
 
 #' Localized filter token chrome with English fallback
@@ -269,3 +318,225 @@ lss_parens_balanced <- function(s) {
   depth == 0L
 }
 
+
+#' Does a relevance expression carry a condition?
+#'
+#' The one place that decides it, at every level (group, question,
+#' subquestion). `NULL`, `NA`, the empty string and `"1"` mean "always
+#' shown", once the expression is trimmed and stripped of its outer
+#' parentheses (LimeSurvey writes `((1))` as often as `1`).
+#'
+#' @param x A relevance expression (only its first element is read).
+#' @return `TRUE` or `FALSE`.
+#' @keywords internal
+#' @noRd
+lss_has_condition <- function(x) {
+  if (is.null(x) || length(x) == 0L || is.na(x[1])) return(FALSE)
+  s <- trimws(lss_strip_outer_parens(trimws(as.character(x[1]))))
+  nzchar(s) && !identical(s, "1")
+}
+
+#' The lines of a Filter cell, from the three levels of condition
+#'
+#' A question is asked when its group, itself and, for one subquestion,
+#' that subquestion are all relevant. When neither the group nor a
+#' subquestion has a condition and the question has no array filter, the
+#' cell prints the question's own filter on one unlabelled line, exactly as
+#' before the group and subquestion levels were read: the "All" token when
+#' it has none. Otherwise one labelled line per level that has a
+#' condition, in the order group, question, array filters, subquestion(s);
+#' `subq_relevance` may hold several expressions (the row and the column of
+#' a two-dimensional array).
+#'
+#' The array filters of the question (`array_filter`, from
+#' `lss_array_filter_sources()`) give one line each, labelled
+#' `filter_level_array`: `filter_array_shown_fmt` with the sources of
+#' `array_filter` joined by the AND of the filters (a row needs to be
+#' chosen in every source), then `filter_array_hidden_fmt` with those of
+#' `array_filter_exclude` joined by OR (hidden as soon as one source has
+#' it). Such a line has no expression behind it: its raw form is the line
+#' itself, so that `show_raw` prints it once.
+#'
+#' @param relevance The question's relevance.
+#' @param group_relevance The relevance of its group, or `NULL`.
+#' @param subq_relevance The relevance of the subquestion(s) the item
+#'   stands for, or `NULL`.
+#' @param theme Optional theme list; its chrome gives the labels and the
+#'   plain tokens. English when `NULL`.
+#' @param array_filter The sources of the array filters of the question,
+#'   `list(shown, hidden)` as `lss_array_filter_sources()` returns them, or
+#'   `NULL`.
+#' @return A list of lines, each a list with `label` (`NULL` for the
+#'   unlabelled line), `plain` (through `lss_humanize_relevance()`) and
+#'   `raw` (outer parentheses stripped).
+#' @keywords internal
+#' @noRd
+lss_filter_lines <- function(relevance, group_relevance = NULL,
+                             subq_relevance = NULL, theme = NULL,
+                             array_filter = NULL) {
+  subq <- Filter(lss_has_condition, as.list(as.character(subq_relevance)))
+  shown <- array_filter$shown
+  hidden <- array_filter$hidden
+  if (!lss_has_condition(group_relevance) && length(subq) == 0L &&
+      length(shown) == 0L && length(hidden) == 0L) {
+    raw <- if (is.null(relevance) || is.na(relevance) ||
+               !nzchar(relevance)) {
+      "1"
+    } else {
+      lss_strip_outer_parens(relevance)
+    }
+    return(list(list(label = NULL,
+                     plain = lss_humanize_relevance(raw, theme),
+                     raw = raw)))
+  }
+  chrome <- if (is.null(theme) || is.null(theme$chrome)) {
+    lss_chrome_strings("en")
+  } else {
+    theme$chrome
+  }
+  line <- function(label, x) {
+    raw <- trimws(lss_strip_outer_parens(trimws(as.character(x[1]))))
+    list(label = label, plain = lss_humanize_relevance(raw, theme), raw = raw)
+  }
+  out <- list()
+  if (lss_has_condition(group_relevance)) {
+    out[[length(out) + 1L]] <- line(chrome$item_group, group_relevance)
+  }
+  if (lss_has_condition(relevance)) {
+    out[[length(out) + 1L]] <- line(chrome$item_question, relevance)
+  }
+  tokens <- lss_filter_chrome(theme)
+  array_line <- function(fmt, codes, join) {
+    text <- lss_array_filter_text(fmt, codes, join)
+    list(label = chrome$filter_level_array, plain = text, raw = text)
+  }
+  if (length(shown)) {
+    out[[length(out) + 1L]] <- array_line(chrome$filter_array_shown_fmt,
+                                          shown, tokens$and)
+  }
+  if (length(hidden)) {
+    out[[length(out) + 1L]] <- array_line(chrome$filter_array_hidden_fmt,
+                                          hidden, tokens$or)
+  }
+  for (s in subq) {
+    out[[length(out) + 1L]] <- line(chrome$item_subquestion, s)
+  }
+  out
+}
+
+#' The sources of the array filters of a question
+#'
+#' `array_filter` shows a row or an option of the question only when the
+#' row with the same code was chosen in the source questions;
+#' `array_filter_exclude` hides it in that case. LimeSurvey reads them on
+#' the types `1`, `:`, `;`, `A`, `B`, `C`, `E`, `F`, `L`, `M`, `P`, `K`, `Q`
+#' and `R` only, and an attribute is active when its value is not empty
+#' once trimmed (`_CreateSubQLevelRelevanceAndValidationEqns()`,
+#' `application/helpers/expressions/em_manager_helper.php`). The value is
+#' split at `;`; each entry is trimmed and the empty ones are dropped. The
+#' codes are kept as written, a code that names no question of the survey
+#' included: LimeSurvey ignores such an entry.
+#'
+#' @param q A question of the model (its `type` and `attributes`).
+#' @return `list(shown, hidden)`: the codes of `array_filter` and of
+#'   `array_filter_exclude`, each `character(0)` when the question has
+#'   none or is of another type.
+#' @keywords internal
+#' @noRd
+lss_array_filter_sources <- function(q) {
+  out <- list(shown = character(0), hidden = character(0))
+  type <- q$type
+  attrs <- q$attributes
+  types <- c("1", ":", ";", "A", "B", "C", "E", "F", "L", "M", "P", "K",
+             "Q", "R")
+  if (length(type) != 1L || is.na(type) || !type %in% types ||
+      is.null(attrs) || nrow(attrs) == 0L) {
+    return(out)
+  }
+  codes <- function(name) {
+    v <- attrs$value[attrs$attribute %in% name]
+    v <- v[!is.na(v) & nzchar(trimws(v))]
+    if (length(v) == 0L) {
+      return(character(0))
+    }
+    parts <- trimws(strsplit(v[1], ";", fixed = TRUE)[[1]])
+    parts[nzchar(parts)]
+  }
+  list(shown = codes("array_filter"), hidden = codes("array_filter_exclude"))
+}
+
+#' The sentence of an array filter: its sources joined, in a format
+#'
+#' @param fmt A chrome format with one `%s`.
+#' @param codes The codes of the sources.
+#' @param join The word that joins them (the AND or the OR of the filters).
+#' @keywords internal
+#' @noRd
+lss_array_filter_text <- function(fmt, codes, join) {
+  sprintf(fmt, paste(codes, collapse = paste0(" ", join, " ")))
+}
+
+#' The flextable chunks of filter lines, one line under the other
+#'
+#' A labelled line is `sprintf(filter_level_fmt, label, plain)`, the label
+#' and its separator in `label_props`, the expression in `plain_props`.
+#' With `show_raw`, the raw expression of a line follows that line, in
+#' `raw_props`, when it differs from the plain form.
+#'
+#' @keywords internal
+#' @noRd
+lss_filter_chunks <- function(lines, theme, plain_props, raw_props,
+                              label_props = plain_props, show_raw = FALSE) {
+  fmt <- theme$chrome$filter_level_fmt
+  chunks <- list()
+  for (k in seq_along(lines)) {
+    ln <- lines[[k]]
+    if (k > 1L) {
+      chunks[[length(chunks) + 1L]] <- flextable::as_chunk("\n", props = plain_props)
+    }
+    if (!is.null(ln$label)) {
+      chunks[[length(chunks) + 1L]] <- flextable::as_chunk(
+        sprintf(fmt, ln$label, ""), props = label_props
+      )
+    }
+    chunks[[length(chunks) + 1L]] <- flextable::as_chunk(ln$plain, props = plain_props)
+    if (isTRUE(show_raw) && !identical(ln$plain, ln$raw)) {
+      chunks[[length(chunks) + 1L]] <- flextable::as_chunk("\n", props = plain_props)
+      chunks[[length(chunks) + 1L]] <- flextable::as_chunk(ln$raw, props = raw_props)
+    }
+  }
+  chunks
+}
+
+#' Width of a column that its labels need, without a break inside a word
+#'
+#' The label of a level of condition in the Filter column ("Subquestion:"),
+#' or a row label in the Field column ("Commentaire"), must not break inside
+#' a word. It may break at a space and after a hyphen ("Sous-question :"),
+#' so the width needed is that of its widest part once each label is split
+#' at every space and after every hyphen, measured by `lss_q_text_width()`.
+#' A no-break space does not split. The cell's left and right padding and
+#' 1 pt are added, and the result is rounded up to 0.01 in, as
+#' `lss_no_width()` does.
+#'
+#' @param labels Character vector of labels, as the cell prints them
+#'   without the condition; `NA` and `""` count for nothing.
+#' @param font,size Font and size of the label, in points.
+#' @param padding Left plus right padding of the cell, in points.
+#' @param measure Passed to `lss_q_text_width()`.
+#' @param bold Whether the label is printed in bold.
+#' @return The width in inches, `0` when there is no label.
+#' @keywords internal
+#' @noRd
+lss_filter_label_width <- function(labels, font, size, padding,
+                                   measure = NULL, bold = FALSE) {
+  labels <- as.character(labels)
+  labels <- labels[!is.na(labels) & nzchar(labels)]
+  if (length(labels) == 0L) {
+    return(0)
+  }
+  parts <- unlist(strsplit(labels, "(?<=-)| ", perl = TRUE))
+  pt <- lss_q_text_width(parts, font, size, bold = bold, measure = measure) +
+    padding + 1
+  ceiling(round(pt / 72 * 100, 6)) / 100
+}

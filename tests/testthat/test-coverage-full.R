@@ -58,7 +58,7 @@ test_that("lss_apply_order_note appends to an existing descriptor header", {
                   texts = stats::setNames(rep(list("Numeric input"), 2L), L2),
                   section_header = TRUE, section_with_text = TRUE))
   out <- lss_apply_order_note(vr, "shown at random", L2, th)
-  expect_match(out[[1]]$texts[["en"]], "Numeric input shown at random", fixed = TRUE)
+  expect_match(out[[1]]$texts[["en"]], "Numeric input. shown at random", fixed = TRUE)
 })
 
 test_that("lss_render_lang_block renders with a visible header row", {
@@ -74,10 +74,13 @@ test_that("lss_render_lang_block renders with a visible header row", {
 test_that("lss_attr_rows uses the empty-language fallback value", {
   th <- mk_theme()
   q <- list(attributes = data.frame(
-    attribute = "validation", value = "len > 0", language = "",
+    attribute = "em_validation_q", value = "len > 0", language = "",
     stringsAsFactors = FALSE))
   rows <- lss_attr_rows(q, L2, th, c("validation"))
-  expect_identical(rows[[1]]$texts[["fr"]], "len > 0")
+  # The rules row of the family: one line "label: value".
+  expect_identical(rows[[1]]$texts[["fr"]],
+                   sprintf(th$chrome$filter_level_fmt,
+                           th$chrome$attr_em_validation_q, "len > 0"))
 })
 
 # ---- render_meta_table ---------------------------------------------------
@@ -186,12 +189,14 @@ test_that("a filter that references an unknown variable is not a forward ref", {
 
 # ---- render_table_template helpers ---------------------------------------
 
-test_that("lss_table_other_prompt falls back through language then empty then default", {
+test_that("lss_other_prompt falls back through language then empty then default", {
+  ch <- lss_chrome_strings("en")
   q_lang <- list(attributes = data.frame(
     attribute = "other_replace_text", value = "Please specify",
     language = "en", stringsAsFactors = FALSE))
-  expect_identical(lss_table_other_prompt(q_lang, "en"), "Please specify")
-  expect_identical(lss_table_other_prompt(q_lang, "fr"), "Other:")
+  expect_identical(lss_other_prompt(q_lang, "en", ch), "Please specify")
+  # The default prompt is worded in the language of the column.
+  expect_identical(lss_other_prompt(q_lang, "fr", ch), "Autre\u00A0:")
 })
 
 test_that("lss_table_question_paragraph composes subq with a facet and help", {
@@ -243,7 +248,7 @@ test_that("a render with every option enabled exercises the optional paths", {
     value = "Please specify", language = "", stringsAsFactors = FALSE))
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
-  render_questionnaire(
+  render_documentation(
     lss, out, template = "cards", languages = c("en", "de", "es", "fr"),
     chrome_lang = "en", show_help = TRUE, show_audit = TRUE,
     show_index = TRUE, show_quotas = TRUE, show_raw_filter = TRUE)
@@ -258,7 +263,7 @@ test_that("rendering the audit-demo survey surfaces inline audit markers", {
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
   for (tmpl in c("cards", "table")) {
-    render_questionnaire(lss_cached(path), out, template = tmpl,
+    render_documentation(lss_cached(path), out, template = tmpl,
                          chrome_lang = "en", show_audit = TRUE, show_help = TRUE)
     expect_true(file.exists(out))
   }

@@ -18,7 +18,7 @@ library(lssdoc)
 ```
 
 Many questionnaires are written by people who live in Word, not in R:
-researchers, methodologists, translators, ethics committees. lssdoc lets
+researchers, methodologists, translators. lssdoc lets
 them write the questionnaire in a **Word form** and turns that form into a
 LimeSurvey `.lss` file ready to import. Nothing is typed twice, nothing is
 uploaded anywhere, and every mistake is reported before LimeSurvey ever
@@ -71,7 +71,7 @@ block, in the order of the questionnaire:
 |---|---|
 | **Survey** (once, first) | Title, Languages, Welcome text, End text |
 | **Group** | Title, Description |
-| **Question** | Type, Mandatory, Filter, Wording, Help, then the rows the type needs: Options, Exclusive, Rows, Columns, Min. answers, Max. answers, Position of "Other" |
+| **Question** | Type, Mandatory, Encrypted, Filter, Wording, Help, then the rows the type needs: Options, Exclusive, Rows, Columns, Min. answers, Max. answers, Position of "Other", Settings |
 | **Quota** | Name, Limit, Action, Condition, Message |
 
 The first row of every table names the block; for a question it also
@@ -126,9 +126,19 @@ reported.
 **Mandatory.** `yes` or `no` in any of the five label languages (also
 `y`/`n`, `true`/`false`, `1`/`0`). Empty means no.
 
+**Encrypted.** The same words as Mandatory. `yes` makes LimeSurvey store
+the answers to the question encrypted. Empty means no.
+
 **Filter.** When the question should be shown only in some cases, write
 the condition in the small language of section 4. Empty means always
 shown.
+
+**Settings.** Any other LimeSurvey setting of the question, one per
+line: `name = value`, as in `hidden = 1` or `numbers_only = 1`, with
+the name LimeSurvey gives it in its export. A setting LimeSurvey
+translates takes one line per language, the language in brackets:
+`prefix[fr] = CHF`. Empty means none. A form written from an existing
+survey fills this row, so that its settings come back in the `.lss`.
 
 **Several languages.** Declare them in the Survey block, comma-separated,
 primary language first: `fr, en`. Every text field is then labelled once
@@ -185,6 +195,16 @@ package translates them — but they appear in the table returned by
 `lssdoc:::lss_kinds_reference()`, alongside the LimeSurvey theme name,
 for anyone comparing a form with a raw export.
 
+Two array types let the respondent fill each cell: `arraytext` takes a
+text and `arraynumeric` a number. Both need Rows and Columns, as `array`
+does.
+
+An `equation` asks nothing. LimeSurvey computes its value from the
+expression written in the Wording row, in braces: `{Q1 + Q2}`. Its block
+has no Mandatory row, since a computed value cannot be left unanswered.
+Word curls the quotes of an expression as you type, and
+`read_form_docx()` reads them back straight.
+
 Defaults shared by all types:
 
 ```{r defaults, echo = FALSE}
@@ -206,21 +226,24 @@ knitr::kable(lssdoc:::lss_kinds_deferred)
 
 ## 4. Filters
 
-A filter is a condition on an earlier question. Three forms are
-understood, and only these three, because they are the ones LimeSurvey
-handles without surprises:
+A filter is a condition on an earlier question. Five forms are
+understood, and only these five, because LimeSurvey handles them without
+surprises:
 
 | Form | Meaning |
 |---|---|
 | `Q1 = 2` | Q1 was answered with code 2 |
+| `Q1 != 2` | Q1 was not answered, or was answered with another code |
 | `Q1 in [1, 3, autre]` | Q1 was answered with code 1, code 3 or the "Other" option |
 | `count(Q4) >= 2` | at least two options of the multiple-choice question Q4 are ticked |
+| `Q4[A] = Y` | the box of option A of Q4 is ticked (`Q4[A] != Y`: it is not) |
 
 `autre` (in any of the five languages) is the only way to refer to the
 "Other" option; codes are compared exactly as written. The target must be
 defined **before** the question that uses it, and must be a single-choice
-question for `=` and `in`, a multiple-choice question for `count()` —
-anything else is reported. Quota conditions use the `=` form only.
+question for `=`, `!=` and `in`, a multiple-choice question for `count()`
+and for a box. Anything else is reported. Quota conditions use the `=`
+form only.
 
 ## 5. Check the form, then read it
 
@@ -291,8 +314,8 @@ write_form_docx(lss, form, lang = "en", strict = FALSE)
 ```
 
 The conversion is honest about its limits. Question types the form does
-not support and filters written in LimeSurvey's full expression language
-cannot be expressed in the form: by default (`strict = TRUE`) the
+not support, filters written in LimeSurvey's full expression language
+and default values cannot be expressed in the form: by default (`strict = TRUE`) the
 conversion refuses and lists every such item; with `strict = FALSE` it
 drops them and warns, naming each one, so nothing disappears silently.
 HTML in texts is turned into plain text, and a translation missing in

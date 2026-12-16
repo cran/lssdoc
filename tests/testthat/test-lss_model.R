@@ -20,7 +20,7 @@ test_that("lss_model assembles groups and questions in order", {
   expect_length(m$groups, 6L)
 
   n_q <- sum(vapply(m$groups, function(g) length(g$questions), integer(1)))
-  expect_identical(n_q, 47L)
+  expect_identical(n_q, 48L)
 
   expect_identical(m$groups[[1]]$names$fr, "Introduction et profil")
 })

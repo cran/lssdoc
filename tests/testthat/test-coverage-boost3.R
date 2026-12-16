@@ -58,16 +58,17 @@ test_that("lss_question_attr_value finds the first non-blank value or NULL", {
   expect_null(lss_question_attr_value(list(attributes = NULL), "answer_order"))
 })
 
-test_that("lss_answer_order_note maps random/alphabetical and stays quiet otherwise", {
+test_that("lss_order_note maps random/alphabetical and stays quiet otherwise", {
   th <- mk_theme()
-  mk <- function(v) list(attributes = data.frame(
+  mk <- function(v) list(type = "L", attributes = data.frame(
     attribute = "answer_order", value = v, language = "",
     stringsAsFactors = FALSE))
-  expect_identical(lss_answer_order_note(mk("random"), th), th$chrome$value_order_random)
-  expect_identical(lss_answer_order_note(mk("random_alphabetical"), th), th$chrome$value_order_random)
-  expect_identical(lss_answer_order_note(mk("alphabetical"), th), th$chrome$value_order_alphabetical)
-  expect_null(lss_answer_order_note(mk("normal"), th))
-  expect_null(lss_answer_order_note(list(attributes = NULL), th))
+  expect_identical(lss_order_note(mk("random"), th), th$chrome$value_order_random)
+  expect_identical(lss_order_note(mk("random_alphabetical"), th),
+                   th$chrome$value_order_random_alphabetical)
+  expect_identical(lss_order_note(mk("alphabetical"), th), th$chrome$value_order_alphabetical)
+  expect_null(lss_order_note(mk("normal"), th))
+  expect_null(lss_order_note(list(type = "L", attributes = NULL), th))
 })
 
 # ---- lss_apply_order_note: both attach paths + the no-ops --------------
@@ -86,7 +87,8 @@ test_that("lss_apply_order_note appends to a descriptor header and styles a plai
                         texts = stats::setNames(rep(list("Numeric input"), length(LANGS)), LANGS),
                         section_header = TRUE, section_with_text = TRUE))
   out2 <- lss_apply_order_note(withtext, "shown at random", LANGS, th)
-  expect_match(out2[[1]]$texts[["en"]], "Numeric input shown at random")
+  expect_match(out2[[1]]$texts[["en"]], "Numeric input. shown at random",
+               fixed = TRUE)
   # No-ops: null note, empty rows, no section header present.
   expect_identical(lss_apply_order_note(plain, NULL, LANGS, th), plain)
   expect_identical(lss_apply_order_note(list(), "x", LANGS, th), list())
@@ -170,19 +172,19 @@ test_that("lss_answer_rows covers single-scale, dual-scale with/without headers,
 
 # ---- attribute rows + formatting + exclusivity -------------------------
 
-test_that("lss_format_attr hides exclusion attrs and titlecases the rest", {
+test_that("lss_format_attr hides exclusion attrs and labels the rest with the name", {
   expect_null(lss_format_attr("exclude_all_others", c(en = "x"), "en"))
   expect_null(lss_format_attr("exclude_all_others_auto", c(en = "x"), "en"))
   fmt <- lss_format_attr("validation", c(en = "len > 0"), "en")
-  expect_identical(fmt$label, "Validation")
+  expect_identical(fmt$label, "validation")
   expect_identical(fmt$texts[["en"]], "len > 0")
 })
 
 test_that("lss_attr_rows renders present attrs, uses the empty-language fallback, skips noise", {
   th <- mk_theme()
-  # validation present per-language.
+  # The validation family: em_validation_q present per-language.
   q1 <- list(attributes = data.frame(
-    attribute = "validation", value = "len>0", language = "en",
+    attribute = "em_validation_q", value = "len>0", language = "en",
     stringsAsFactors = FALSE))
   r1 <- lss_attr_rows(q1, c("en"), th, c("validation"))
   expect_length(r1, 1L)
@@ -205,7 +207,7 @@ test_that("lss_attr_rows renders present attrs, uses the empty-language fallback
 test_that("lss_exclusive_codes and lss_exclusive_row target only the named subquestion", {
   th <- mk_theme()
   q <- list(code = "Q1", attributes = data.frame(
-    attribute = "exclude_all_others", value = "SQ1, SQ2", language = "",
+    attribute = "exclude_all_others", value = "SQ1; SQ2", language = "",
     stringsAsFactors = FALSE))
   expect_identical(lss_exclusive_codes(q), c("SQ1", "SQ2"))
   expect_null(lss_exclusive_row(q, list(code = "SQ3"), LANGS, th))
@@ -241,7 +243,7 @@ test_that("a group description and answer-order note render in both templates", 
   for (tmpl in c("cards", "table")) {
     out <- tempfile(fileext = ".docx")
     on.exit(unlink(out), add = TRUE)
-    render_questionnaire(lss, out, template = tmpl,
+    render_documentation(lss, out, template = tmpl,
                          languages = c("en", "de", "es", "fr"),
                          chrome_lang = "en", show_help = TRUE)
     expect_true(file.exists(out))

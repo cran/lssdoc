@@ -2,10 +2,10 @@
 #
 # The review templates (`cards`, `table`) answer "what does this survey
 # contain?"; the form answers "what do I have to type to author one?". It is
-# the writing-side counterpart of `render_questionnaire()`: one Word table per
+# the writing-side counterpart of `render_documentation()`: one Word table per
 # block (Survey, Group, Question, Quota), two columns, key on the left and
 # value on the right, every key a localized label recognized by its TEXT and
-# never by its position. `read_form_docx()` (0.3.0, step 3) parses these
+# never by its position. `read_form_docx()` parses these
 # documents back into an `lss_spec`, so every decision here is half of a
 # contract:
 #
@@ -50,6 +50,18 @@ example_loc <- function(fr, en, languages) {
   out
 }
 
+#' One value in every declared language, untouched
+#'
+#' For a text that is no wording, as the expression of an equation: the
+#' `[code]` tag `example_loc()` adds to an untranslated language would break
+#' it.
+#' @keywords internal
+#' @noRd
+example_same <- function(x, languages) {
+  if (length(languages) == 1L) return(x)
+  stats::setNames(as.list(rep(x, length(languages))), languages)
+}
+
 #' Wording of the generated example questionnaire, one entry per kind
 #'
 #' Kept as data rather than as a chain of `switch()` calls so the blank
@@ -67,94 +79,106 @@ lss_example_wording <- function(languages = "fr") {
   o <- function(...) lapply(list(...), function(x) list(text = x))
   list(
     single = list(
-      text = tr("Acceptez-vous de participer a cette enquete ?",
+      text = tr("Acceptez-vous de participer \u00E0 cette enqu\u00EAte\u00A0?",
                 "Do you agree to take part in this survey?"),
-      help = tr("Une seule reponse possible.", "One answer only."),
+      help = tr("Une seule r\u00E9ponse possible.", "One answer only."),
       mandatory = TRUE,
       other_position = "end",
       options = c(
         o(tr("Oui, je participe", "Yes, I take part"),
           tr("Non, je refuse", "No, I decline")),
-        list(list(text = tr("Autre situation, merci de preciser",
+        list(list(text = tr("Autre situation, merci de pr\u00E9ciser",
                             "Another situation, please specify"),
                   other = TRUE)))),
     dropdown = list(
-      text = tr("Dans quelle region travaillez-vous ?",
+      text = tr("Dans quelle r\u00E9gion travaillez-vous\u00A0?",
                 "Which region do you work in?"),
       other_position = "beginning",
       options = c(
         o(tr("Suisse romande", "Western Switzerland"),
-          tr("Suisse alemanique", "German-speaking Switzerland"),
+          tr("Suisse al\u00E9manique", "German-speaking Switzerland"),
           tr("Tessin", "Ticino")),
-        list(list(text = tr("Autre region, merci de preciser",
+        list(list(text = tr("Autre r\u00E9gion, merci de pr\u00E9ciser",
                             "Another region, please specify"),
                   other = TRUE)))),
     singlecomment = list(
-      text = tr("Quel est votre statut professionnel ?",
+      text = tr("Quel est votre statut professionnel\u00A0?",
                 "What is your employment status?"),
-      help = tr("Vous pourrez commenter votre reponse.",
+      help = tr("Vous pourrez commenter votre r\u00E9ponse.",
                 "You may comment on your answer."),
-      options = o(tr("Salarie-e", "Employee"),
-                  tr("Independant-e", "Self-employed"),
-                  tr("Sans activite professionnelle", "Not in employment"))),
+      options = o(tr("Salari\u00E9-e", "Employee"),
+                  tr("Ind\u00E9pendant-e", "Self-employed"),
+                  tr("Sans activit\u00E9 professionnelle",
+                     "Not in employment"))),
     multiple = list(
-      text = tr("Quelles prestations utilisez-vous ?",
+      text = tr("Quelles prestations utilisez-vous\u00A0?",
                 "Which services do you use?"),
-      help = tr("Trois reponses au maximum.", "Three answers at most."),
+      help = tr("Trois r\u00E9ponses au maximum.", "Three answers at most."),
       mandatory = TRUE,
       max_answers = 3L,
       other_position = "specific", other_position_code = "3",
       options = c(
         o(tr("La cantine", "The canteen"),
-          tr("La creche", "Childcare"),
+          tr("La cr\u00E8che", "Childcare"),
           tr("Le transport scolaire", "School transport")),
         list(list(text = tr("Aucune de ces prestations", "None of these services"),
                   exclusive = TRUE),
-             list(text = tr("Autre prestation, merci de preciser",
+             list(text = tr("Autre prestation, merci de pr\u00E9ciser",
                             "Another service, please specify"),
                   other = TRUE)))),
     ranking = list(
       text = tr("Classez ces aspects du travail, du plus important au moins important.",
                 "Rank these aspects of work, from most to least important."),
-      help = tr("Classez exactement trois elements.", "Rank exactly three items."),
+      help = tr("Classez exactement trois \u00E9l\u00E9ments.",
+                "Rank exactly three items."),
       mandatory = TRUE,
       max_answers = 3L,
       attributes = list(min_answers = "3"),
-      options = o(tr("La securite de l'emploi", "Job security"),
+      options = o(tr("La s\u00E9curit\u00E9 de l\u2019emploi", "Job security"),
                   tr("Le salaire", "Pay"),
-                  tr("L'ambiance d'equipe", "Team atmosphere"),
-                  tr("L'autonomie", "Autonomy"),
+                  tr("L\u2019ambiance d\u2019\u00E9quipe", "Team atmosphere"),
+                  tr("L\u2019autonomie", "Autonomy"),
                   tr("La formation continue", "Continuing education"))),
     array = list(
-      text = tr("Dans quelle mesure etes-vous d'accord avec ces affirmations ?",
+      text = tr(paste0("Dans quelle mesure \u00EAtes-vous d\u2019accord ",
+                       "avec ces affirmations\u00A0?"),
                 "To what extent do you agree with these statements?"),
       rows = o(tr("Le service est rapide", "The service is fast"),
                tr("Le personnel est disponible", "The staff is available"),
                tr("Les horaires me conviennent", "The opening hours suit me")),
-      columns = o(tr("Pas du tout d'accord", "Strongly disagree"),
-                  tr("Plutot pas d'accord", "Somewhat disagree"),
-                  tr("Plutot d'accord", "Somewhat agree"),
-                  tr("Tout a fait d'accord", "Strongly agree"))),
+      columns = o(tr("Pas du tout d\u2019accord", "Strongly disagree"),
+                  tr("Plut\u00F4t pas d\u2019accord", "Somewhat disagree"),
+                  tr("Plut\u00F4t d\u2019accord", "Somewhat agree"),
+                  tr("Tout \u00E0 fait d\u2019accord", "Strongly agree"))),
     array5 = list(
-      text = tr("Notez ces aspects de 1 a 5.", "Rate these aspects from 1 to 5."),
+      text = tr("Notez ces aspects de 1 \u00E0 5.",
+                "Rate these aspects from 1 to 5."),
       rows = o(tr("Ma satisfaction globale", "My overall satisfaction"),
-               tr("Mon equilibre vie privee / travail", "My work-life balance"))),
+               tr("Mon \u00E9quilibre vie priv\u00E9e / travail",
+                  "My work-life balance"))),
     array10 = list(
-      text = tr("Notez ces aspects de 1 a 10.", "Rate these aspects from 1 to 10."),
-      rows = o(tr("La qualite des outils informatiques", "The quality of the IT tools"),
-               tr("La qualite des locaux", "The quality of the premises"))),
+      text = tr("Notez ces aspects de 1 \u00E0 10.",
+                "Rate these aspects from 1 to 10."),
+      rows = o(tr("La qualit\u00E9 des outils informatiques",
+                  "The quality of the IT tools"),
+               tr("La qualit\u00E9 des locaux",
+                  "The quality of the premises"))),
     arrayyesno = list(
-      text = tr("Ces evenements vous concernent-ils ?",
+      text = tr("Ces \u00E9v\u00E9nements vous concernent-ils\u00A0?",
                 "Do these events apply to you?"),
-      rows = o(tr("J'ai eu un entretien annuel", "I had an annual review"),
-               tr("J'ai recu un plan de formation", "I received a training plan"))),
+      rows = o(tr("J\u2019ai eu un entretien annuel", "I had an annual review"),
+               tr("J\u2019ai re\u00E7u un plan de formation",
+                  "I received a training plan"))),
     arraytrend = list(
-      text = tr("Depuis un an, ces elements ont-ils augmente, diminue ou sont-ils restes identiques ?",
+      text = tr(paste0("Depuis un an, ces \u00E9l\u00E9ments ont-ils ",
+                       "augment\u00E9, diminu\u00E9 ou sont-ils rest\u00E9s ",
+                       "identiques\u00A0?"),
                 "Over the past year, have these increased, decreased or stayed the same?"),
       rows = o(tr("Ma charge de travail", "My workload"),
-               tr("Mon interet pour le poste", "My interest in the job"))),
+               tr("Mon int\u00E9r\u00EAt pour le poste",
+                  "My interest in the job"))),
     multitext = list(
-      text = tr("Decrivez votre poste en quelques mots.",
+      text = tr("D\u00E9crivez votre poste en quelques mots.",
                 "Describe your position in a few words."),
       options = o(tr("Fonction", "Job title"),
                   tr("Service", "Department"),
@@ -162,36 +186,59 @@ lss_example_wording <- function(languages = "fr") {
     multinumeric = list(
       text = tr("Quelques chiffres sur votre poste.",
                 "A few figures about your position."),
-      options = o(tr("Annees dans l'institution", "Years in the institution"),
+      options = o(tr("Ann\u00E9es dans l\u2019institution",
+                     "Years in the institution"),
                   tr("Heures hebdomadaires", "Weekly hours"),
-                  tr("Personnes encadrees", "People supervised"))),
+                  tr("Personnes encadr\u00E9es", "People supervised"))),
     text = list(
-      text = tr("Qu'est-ce qui ameliorerait le plus votre quotidien de travail ?",
+      text = tr(paste0("Qu\u2019est-ce qui am\u00E9liorerait le plus ",
+                       "votre quotidien de travail\u00A0?"),
                 "What would most improve your working day?"),
       help = tr("Quelques phrases suffisent.", "A few sentences are enough.")),
     shorttext = list(
-      text = tr("En un mot, votre etat d'esprit aujourd'hui ?",
+      text = tr(paste0("En un mot, votre \u00E9tat d\u2019esprit ",
+                       "aujourd\u2019hui\u00A0?"),
                 "In one word, how do you feel today?")),
     hugetext = list(
-      text = tr("Souhaitez-vous ajouter quelque chose ?",
+      text = tr("Souhaitez-vous ajouter quelque chose\u00A0?",
                 "Would you like to add anything?")),
     numeric = list(
-      text = tr("Combien d'annees d'experience avez-vous ?",
+      text = tr(paste0("Combien d\u2019ann\u00E9es d\u2019exp\u00E9rience ",
+                       "avez-vous\u00A0?"),
                 "How many years of experience do you have?")),
     date = list(
-      text = tr("Quelle est la date de votre entree en fonction ?",
+      text = tr("Quelle est la date de votre entr\u00E9e en fonction\u00A0?",
                 "When did you take up your position?")),
     yesno = list(
-      text = tr("Avez-vous suivi une formation cette annee ?",
+      text = tr("Avez-vous suivi une formation cette ann\u00E9e\u00A0?",
                 "Did you take any training this year?")),
     gender = list(
-      text = tr("Quel est votre genre ?", "What is your gender?")),
+      text = tr("Quel est votre genre\u00A0?", "What is your gender?")),
     fivepoint = list(
-      text = tr("Sur une echelle de 1 a 5, recommanderiez-vous votre employeur ?",
+      text = tr(paste0("Sur une \u00E9chelle de 1 \u00E0 5, ",
+                       "recommanderiez-vous votre employeur\u00A0?"),
                 "On a scale of 1 to 5, would you recommend your employer?")),
     display = list(
-      text = tr("Merci d'avoir repondu jusqu'ici. Les dernieres questions portent sur vous.",
-                "Thank you for answering so far. The last questions are about you."))
+      text = tr(paste0("Merci d\u2019avoir r\u00E9pondu jusqu\u2019ici. ",
+                       "Les derni\u00E8res questions portent sur vous."),
+                "Thank you for answering so far. The last questions are about you.")),
+    arraytext = list(
+      text = tr("Combien d\u00E9pensez-vous par mois pour ces postes\u00A0?",
+                "How much do you spend a month on these items?"),
+      rows = o(tr("Le loyer", "Rent"),
+               tr("L\u2019alimentation", "Food"),
+               tr("Les transports", "Transport")),
+      columns = o(tr("Montant en francs", "Amount in francs"))),
+    arraynumeric = list(
+      text = tr("Combien de jours par semaine travaillez-vous\u00A0?",
+                "How many days a week do you work?"),
+      rows = o(tr("Au bureau", "At the office"),
+               tr("\u00C0 domicile", "From home")),
+      columns = o(tr("En 2024", "In 2024"), tr("En 2025", "In 2025"),
+                  tr("En 2026", "In 2026"))),
+    # The expression is set by lss_example_spec(), which knows the codes of
+    # the questions it sums; this one stands in when they are absent.
+    equation = list(text = example_same("{1 + 1}", languages))
   )
 }
 
@@ -255,18 +302,29 @@ lss_example_spec <- function(kinds = lss_kinds$kind, lang = "fr",
     q
   })
   names(questions) <- kinds
+  # The equation sums the boxes of the numeric battery when the example has
+  # one: the same expression in every language, as an expression is no text
+  # to translate.
+  if ("equation" %in% kinds && "multinumeric" %in% kinds) {
+    src <- questions[["multinumeric"]]
+    cells <- paste0(src$code, "_", seq_along(src$options), ".NAOK")
+    expr <- paste0("{sum(", paste(cells, collapse = ", "), ")}")
+    questions[["equation"]]$text <- example_same(expr, languages)
+  }
 
   fam <- lss_kinds$family[match(kinds, lss_kinds$kind)]
   closed <- questions[fam %in% c("choice", "array", "battery")]
   open <- questions[fam %in% c("scalar", "display")]
   groups <- list(
-    list(title = tr("Questions fermees", "Closed questions"),
-         description = tr("Listes, cases a cocher, classements et tableaux.",
+    list(title = tr("Questions ferm\u00E9es", "Closed questions"),
+         description = tr(paste0("Listes, cases \u00E0 cocher, ",
+                                 "classements et tableaux."),
                           "Lists, checkboxes, rankings and arrays."),
          questions = unname(closed)),
-    list(title = tr("Saisie libre, echelles simples et texte affiche",
+    list(title = tr("Saisie libre, \u00E9chelles simples et texte affich\u00E9",
                     "Free input, simple scales and displayed text"),
-         description = tr("Champs texte, nombres, dates et echelles implicites.",
+         description = tr(paste0("Champs texte, nombres, dates et ",
+                                 "\u00E9chelles implicites."),
                           "Text fields, numbers, dates and implicit scales."),
          questions = unname(open))
   )
@@ -312,7 +370,8 @@ lss_example_spec <- function(kinds = lss_kinds$kind, lang = "fr",
       name = tr("Refus de participer", "Declined to take part"),
       question = questions[["single"]]$code, code = "2", limit = 0L,
       message = tr(
-        "Vous avez indique ne pas souhaiter participer. Le questionnaire s'arrete ici. Merci.",
+        paste0("Vous avez indiqu\u00E9 ne pas souhaiter participer. ",
+               "Le questionnaire s\u2019arr\u00EAte ici. Merci."),
         "You indicated that you do not wish to take part. The questionnaire ends here. Thank you.")
     ))
   }
@@ -321,15 +380,17 @@ lss_example_spec <- function(kinds = lss_kinds$kind, lang = "fr",
   # character vector per language, never `c()` of two localized values --
   # that would collide the language names
   lss_spec(
-    title = tr("Questionnaire d'exemple lssdoc", "lssdoc example questionnaire"),
+    title = tr("Questionnaire d\u2019exemple lssdoc",
+               "lssdoc example questionnaire"),
     languages = languages,
     welcome = example_loc(
-      c("Bienvenue dans ce questionnaire d'exemple.",
+      c("Bienvenue dans ce questionnaire d\u2019exemple.",
         "Il montre une question par type autorisable."),
       c("Welcome to this example questionnaire.",
         "It shows one question per authorable kind."),
       languages),
-    end_text = tr("Merci d'avoir repondu.", "Thank you for answering."),
+    end_text = tr("Merci d\u2019avoir r\u00E9pondu.",
+                  "Thank you for answering."),
     groups = groups,
     quotas = quotas
   )
@@ -401,10 +462,15 @@ form_key_label <- function(label, code, multi) {
 # ---- row builders --------------------------------------------------------------
 
 #' One key/value row of a block
+#'
+#' `lang` is the content language of the value, for a row of one language
+#' (`form_localized_rows()`); `NULL` for a value lssdoc writes in the
+#' chrome, a number, or a code (`mono`).
 #' @keywords internal
 #' @noRd
-form_row <- function(key, lines, hint = NULL, mono = FALSE) {
-  list(key = key, lines = lines, hint = hint, mono = isTRUE(mono))
+form_row <- function(key, lines, hint = NULL, mono = FALSE, lang = NULL) {
+  list(key = key, lines = lines, hint = hint, mono = isTRUE(mono),
+       lang = lang)
 }
 
 #' One row per declared language for a localizable field
@@ -423,14 +489,14 @@ form_localized_rows <- function(label, value, languages, hint = NULL,
     } else {
       form_text_lines(raw)
     }
-    form_row(form_key_label(label, lg, multi), lines, hint = hint)
+    form_row(form_key_label(label, lg, multi), lines, hint = hint, lang = lg)
   })
 }
 
 #' The words that designate the native "other" option, in every language
 #'
 #' Read-side vocabulary: the writer always writes the reserved word of the
-#' chrome language, `read_form_docx()` (step 3) accepts any of these. One set
+#' chrome language, `read_form_docx()` accepts any of these. One set
 #' shared by both sides, so a French author writing `Autre` in an English
 #' template and an English author writing
 #' `Other` in a French one both get the native other option. `autre` is the
@@ -484,11 +550,35 @@ form_filter_value <- function(q) {
   as.character(rel)
 }
 
+#' The position LimeSurvey gives "Other" when the spec sets none
+#'
+#' `write_lss()` writes no `other_position` attribute for an unset position,
+#' and LimeSurvey 7.14.0 then applies the default of the type. A single
+#' choice, as a list or a dropdown, takes `"default"`: before the "No
+#' answer" option, or last when that option is not shown
+#' (application/views/survey/questions/answer/listradio/config.xml,
+#' l. 152-170, and list_dropdown/config.xml, l. 174-192; RenderListRadio.php,
+#' l. 51 and 97-108, and RenderListDropdown.php, l. 55, 107-108 and 204-207,
+#' under application/core/QuestionTypes/). A multiple choice takes `"end"`
+#' (multiplechoice/config.xml, l. 108-122; RenderMultipleChoice.php, l. 63).
+#' `"default"` is no value of the spec: it is what an unset position means.
+#' @param kind A spec kind.
+#' @return `"default"` or `"end"`.
+#' @keywords internal
+#' @noRd
+form_other_unset_position <- function(kind) {
+  if (isTRUE(kind_field(kind, "type") %in% c("L", "!"))) "default" else "end"
+}
+
 #' Value of the Position of "Other" row
 #'
-#' Written as a real value -- the LimeSurvey default `End` -- for every kind
-#' that takes an other option and actually has one, and left blank otherwise,
-#' so an author who adds an Other line never has to add a row.
+#' Written as a real value for every kind that takes an other option and
+#' actually has one, and left blank otherwise, so an author who adds an
+#' Other line never has to add a row. An unset position is written as the
+#' one LimeSurvey applies (`form_other_unset_position()`): `End` on a
+#' multiple choice, on a single choice the caption of "default", before the
+#' "No answer" option (`form_other_position_default`), which
+#' `read_form_docx()` reads back as no position.
 #' @keywords internal
 #' @noRd
 form_other_position_value <- function(q, chrome) {
@@ -496,10 +586,11 @@ form_other_position_value <- function(q, chrome) {
                           function(o) isTRUE(o$other), logical(1)))
   if (!has_other) return("")
   switch(
-    as.character(q$other_position %||% "end"),
+    as.character(q$other_position %||% form_other_unset_position(q$kind)),
     "beginning" = chrome$form_other_position_beginning,
     "specific" = sprintf(chrome$form_other_position_after_fmt,
                          as.character(q$other_position_code %||% "")),
+    "default" = chrome$form_other_position_default,
     chrome$form_other_position_end
   )
 }
@@ -507,11 +598,13 @@ form_other_position_value <- function(q, chrome) {
 #' The ordered rows of a Question block
 #'
 #' The row SET is a pure function of the kind's row in `kinds_table`, never a
-#' hand-kept list: Mandatory as soon as the kind collects a response, Options
-#' when the kind requires options, Rows / Columns from the same columns of the
-#' table, the two answer caps when the kind has a cap rule, the other position
-#' when the kind accepts an other option. A kind added to `lss_kinds` therefore
-#' gets its form rows for free, and the test that compares the two cannot drift.
+#' hand-kept list: Mandatory (unless the kind refuses it, as an equation
+#' does: `mandatory_allowed`) and, right after it, Encrypted as soon as the
+#' kind collects a response, Options when the kind requires options, Rows /
+#' Columns from the same columns of the table, the two answer caps when the
+#' kind has a cap rule, the other position when the kind accepts an other
+#' option. A kind added to `lss_kinds` therefore gets its form rows for free,
+#' and the test that compares the two cannot drift.
 #'
 #' @param q A normalized question of an `lss_spec`.
 #' @param kinds_table `lss_kinds`, passed in so the test can feed a subset.
@@ -546,9 +639,17 @@ form_rows_for_question <- function(q, kinds_table, chrome, languages,
       paste0(type_label, " (", chrome$form_hint_type, ")")
     }))
   if (isTRUE(shape$collects_response)) {
+    # no Mandatory row on an equation, on which LimeSurvey never enforces it
+    if (isTRUE(shape$mandatory_allowed)) {
+      add(form_row(
+        chrome$meta_mandatory,
+        if (isTRUE(q$mandatory)) chrome$mandatory_yes else chrome$mandatory_no,
+        hint = hint("form_yes_no_hint")))
+    }
+    # the storage flag takes the yes / no words of Mandatory
     add(form_row(
-      chrome$meta_mandatory,
-      if (isTRUE(q$mandatory)) chrome$mandatory_yes else chrome$mandatory_no,
+      chrome$form_encrypted,
+      if (isTRUE(q$encrypted)) chrome$mandatory_yes else chrome$mandatory_no,
       hint = hint("form_yes_no_hint")))
   }
   add(form_row(chrome$meta_filter, form_filter_value(q),
@@ -557,7 +658,16 @@ form_rows_for_question <- function(q, kinds_table, chrome, languages,
   # the review label `item_question`: in English and in French the latter IS
   # the block word, and a title-row word is how the reader tells one block
   # from the next. A key that repeats it would open a block inside a block.
-  addall(form_localized_rows(chrome$form_wording, q$text, languages))
+  # The wording of an equation is its expression: in the code font, out of
+  # the spelling checker, as the Filter row.
+  wording <- form_localized_rows(chrome$form_wording, q$text, languages)
+  if (identical(q$kind, "equation")) {
+    wording <- lapply(wording, function(r) {
+      r$mono <- TRUE
+      r
+    })
+  }
+  addall(wording)
   addall(form_localized_rows(chrome$item_help, q$help, languages))
   if (identical(shape$options, "required")) {
     addall(form_localized_rows(
@@ -601,8 +711,77 @@ form_rows_for_question <- function(q, kinds_table, chrome, languages,
                  form_other_position_value(q, chrome),
                  hint = hint("form_hint_other_position")))
   }
+  # Last: the attributes no row above holds. Written when the question has
+  # some, and in the blank template, empty under its hint, as the Filter row
+  # is, so that an author sees where a setting goes.
+  settings <- form_settings_lines(q, shape, languages)
+  if (length(settings) || isTRUE(hints)) {
+    add(form_row(chrome$form_settings,
+                 if (length(settings)) settings else "",
+                 hint = hint("form_hint_settings"), mono = TRUE))
+  }
   rows
 }
+
+#' The attributes of a question that the Settings row holds
+#'
+#' Every attribute of `q$attributes` but those a row of their own holds
+#' (`min_answers`, on a kind with the two answer caps), in the order of their
+#' names: `name = value`, or, for an attribute LimeSurvey stores per language
+#' (`lss_i18n_attributes`), one `name[lang] = value` line per declared
+#' language. A plain value of such an attribute is repeated in every language,
+#' as [write_lss()] does. A value that runs over several lines cannot sit on
+#' one: its line breaks become spaces, with a warning of class
+#' `lssdoc_form_setting_newline` naming the question and the attribute.
+#'
+#' @param q A normalized question of an `lss_spec`.
+#' @param shape The question's row of `lss_kinds`.
+#' @param languages The declared content languages, primary first.
+#' @return A character vector, empty when there is nothing to write.
+#' @keywords internal
+#' @noRd
+form_settings_lines <- function(q, shape, languages) {
+  attrs <- q$attributes %||% list()
+  if (!length(attrs)) return(character(0))
+  held <- if (!identical(shape$max_answers_rule, "none")) "min_answers"
+  names_ <- sort(setdiff(names(attrs), c(held, "")), method = "radix")
+  where <- paste0("question ", q$code %||% "")
+  value_of <- function(nm, v) {
+    v <- as.character(unlist(v, use.names = FALSE))
+    v[is.na(v)] <- ""
+    v <- paste(v, collapse = "\n")
+    if (grepl("[\r\n]", v)) {
+      lssdoc_warn(
+        c(paste0("In ", esc(where), ", setting {.field ", esc(nm),
+                 "}: a line break cannot be written in the Settings row of the form; it becomes a space."),
+          "i" = "Read the form back and check the value, or keep the value on one line."),
+        class = "lssdoc_form_setting_newline")
+      v <- gsub("\r\n|\r|\n", " ", v)
+    }
+    v
+  }
+  unlist(lapply(names_, function(nm) {
+    if (!grepl(FORM_SETTING_NAME, nm)) {
+      lssdoc_abort(
+        c(paste0("In ", esc(where), ", attribute {.val ", esc(nm),
+                 "}: not a name the Settings row of the form can carry."),
+          "i" = "An attribute name is a letter or an underscore, then letters, digits or underscores."),
+        class = c("lssdoc_bad_form_value", "lssdoc_bad_form"))
+    }
+    v <- attrs[[nm]]
+    if (nm %in% lss_i18n_attributes) {
+      vapply(languages, function(lg) {
+        paste0(nm, "[", lg, "] = ", value_of(nm, loc_strict(
+          v, lg, paste0("attribute ", esc(nm), " of ", where))))
+      }, character(1), USE.NAMES = FALSE)
+    } else {
+      paste0(nm, " = ", value_of(nm, v))
+    }
+  }), use.names = FALSE)
+}
+
+# The name of a question attribute, as the Settings row of the form takes it
+FORM_SETTING_NAME <- "^[A-Za-z_][A-Za-z0-9_]*$"
 
 #' The ordered rows of the Survey block
 #' @keywords internal
@@ -655,8 +834,9 @@ form_rows_for_quota <- function(quota, k, chrome, languages, hints = FALSE) {
 
 #' Build one block as a two-column flextable
 #'
-#' Row 1 is the title row on the dark band (block word on the left, the
-#' question code on the right for a Question block, empty otherwise); rows
+#' Row 1 is the title row on the dark band (block word on the left, with
+#' the hint on the question code after a soft return in a blank template,
+#' the question code on the right for a Question block, empty otherwise); rows
 #' 2..n are key/value rows, the key bold on the light band with its optional
 #' muted hint after a soft return, the value on white. Widths come from
 #' `theme$content_width_in` so the block sits flush between the margins like
@@ -664,7 +844,8 @@ form_rows_for_quota <- function(quota, k, chrome, languages, hints = FALSE) {
 #'
 #' @keywords internal
 #' @noRd
-form_block_table <- function(theme, rows, title_key, title_value = "") {
+form_block_table <- function(theme, rows, title_key, title_value = "",
+                             title_hint = NULL) {
   n <- length(rows) + 1L
   df <- data.frame(key = rep("", n), value = rep("", n),
                    stringsAsFactors = FALSE)
@@ -686,10 +867,21 @@ form_block_table <- function(theme, rows, title_key, title_value = "") {
                                  font.size = theme$size_question,
                                  color = theme$color_text)
 
+  # The hint of the title row sits on the dark band, where the muted grey of
+  # the other hints would not read: it takes the light band colour. Like
+  # every key cell, the reader keeps only the first line (the block word).
+  title_chunks <- list(flextable::as_chunk(title_key, props = title_key_props))
+  if (!is.null(title_hint) && nzchar(title_hint)) {
+    title_hint_props <- txt(font.size = theme$size_help, italic = TRUE,
+                            color = theme$color_band)
+    title_chunks <- c(title_chunks,
+                      list(flextable::as_chunk("\n", props = title_key_props),
+                           flextable::as_chunk(title_hint,
+                                               props = title_hint_props)))
+  }
   ft <- flextable::compose(
     ft, i = 1L, j = "key",
-    value = flextable::as_paragraph(
-      flextable::as_chunk(title_key, props = title_key_props)))
+    value = do.call(flextable::as_paragraph, title_chunks))
   ft <- flextable::compose(
     ft, i = 1L, j = "value",
     value = flextable::as_paragraph(
@@ -745,6 +937,17 @@ form_block_table <- function(theme, rows, title_key, title_value = "") {
   ft <- flextable::width(ft, j = "value",
                          width = theme$content_width_in - key_width,
                          unit = "in")
+  # The languages for Word's spelling checker: the keys, their hints and
+  # the block word are chrome, the code of the title row and the values in
+  # the code font are left out of proofing, and a value takes the language
+  # of its row, or the chrome (yes / no, the action of a quota).
+  roles <- c(
+    list(c("chrome", "code")),
+    lapply(rows, function(r) {
+      c("chrome", if (isTRUE(r$mono)) "code" else r$lang %||% "chrome")
+    })
+  )
+  ft <- lss_proofing_mark_rows(ft, theme, roles)
   flextable::keep_with_next(ft, part = "body")
 }
 
@@ -776,8 +979,9 @@ lss_form_sanitize <- function(lines) {
 #' not cosmetic.
 #' @keywords internal
 #' @noRd
-form_add_block <- function(doc, theme, rows, title_key, title_value = "") {
-  ft <- form_block_table(theme, rows, title_key, title_value)
+form_add_block <- function(doc, theme, rows, title_key, title_value = "",
+                           title_hint = NULL) {
+  ft <- form_block_table(theme, rows, title_key, title_value, title_hint)
   doc <- flextable::body_add_flextable(doc, ft, align = "left")
   doc <- officer::body_add_par(doc, "")
   officer::body_add_par(doc, "")
@@ -792,15 +996,16 @@ form_add_block <- function(doc, theme, rows, title_key, title_value = "") {
 #' \strong{Experimental.} Write an [lss_spec()] as a `.docx` **form**: one
 #' two-column table per block (Survey, Group, Question, Quota), keys on the
 #' left, values on the right. Unlike the review documents produced by
-#' [render_questionnaire()], this document is meant to be *edited*: an author
+#' [render_documentation()], this document is meant to be *edited*: an author
 #' fills or changes the value cells in Word and the companion reader
 #' (0.3.0) turns the file back into a specification.
 #'
 #' The rows a Question block carries are decided by the question's kind, so
 #' the form shows exactly the fields that kind accepts and never a field the
 #' validator would refuse. Defaults are written as real values (Mandatory
-#' `No`, an empty Filter, the other option at the End) rather than as
-#' placeholders, because anything sitting in a value cell is content.
+#' and Encrypted `No`, an empty Filter, the position LimeSurvey gives the
+#' other option) rather than as placeholders, because anything sitting in
+#' a value cell is content.
 #'
 #' @param spec An [lss_spec()] object, or a plain list with the same structure
 #'   (it is then validated through `lss_spec()` first).
@@ -816,6 +1021,14 @@ form_add_block <- function(doc, theme, rows, title_key, title_value = "") {
 #'   [read_lss()]: it is converted with [as_lss_spec()], and `strict` is passed
 #'   to it. `TRUE` (default) refuses a survey carrying anything the
 #'   specification cannot express; `FALSE` renders the rest of it and warns.
+#' @param proofing_lang `NULL`, or the language tags that the languages of
+#'   the questionnaire declare to Word, so that its spelling checker follows
+#'   the text of each language: a vector named by language code,
+#'   `c(fr = "fr-CH", de = "de-CH")`, or a single tag for a questionnaire in
+#'   one language. The first language goes to the whole form, the labels to
+#'   the language of `lang`. A language without a tag of its own derives it
+#'   from its code (`"fr"` gives `"fr-FR"`, `"de-CH"` stays as it is). Word
+#'   does not check the codes and the expressions.
 #'
 #' @return Invisibly, the path to the written file.
 #'
@@ -840,8 +1053,16 @@ form_add_block <- function(doc, theme, rows, title_key, title_value = "") {
 #'   written once per language and suffixed with the language code -- `Question
 #'   [fr]`, `Question [en]` -- primary language first, the primary one
 #'   suffixed as well.
+#' * The last row of a Question block, `Settings`, holds the question
+#'   attributes no other row holds (`hidden`, `em_validation_q`,
+#'   `array_filter`, ...), one per line in the order of their names:
+#'   `name = value`, and `name[fr] = value` once per language for an
+#'   attribute LimeSurvey stores per language (`prefix`, `suffix`, ...). It is
+#'   written when the question has such attributes, and empty in a blank
+#'   template. A line break inside a value becomes a space, with a warning.
 #' * The file carries the custom document property `lssdoc-template-version`,
-#'   the version of this contract.
+#'   the version of this contract: 2 since lssdoc 0.4.0, which added the
+#'   Encrypted row. lssdoc 0.3.0 reads version 1 only.
 #'
 #' Requires the suggested packages \pkg{officer} and \pkg{flextable}.
 #'
@@ -860,10 +1081,10 @@ form_add_block <- function(doc, theme, rows, title_key, title_value = "") {
 #'   file.exists(out)
 #' }
 #' @seealso [lss_template_docx()] for a blank template, [lss_spec()],
-#'   [write_lss()], [render_questionnaire()].
+#'   [write_lss()], [render_documentation()].
 #' @export
 write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
-                            strict = TRUE) {
+                            strict = TRUE, proofing_lang = NULL) {
   for (pkg in c("officer", "flextable")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       lssdoc_abort(                                     # nocov start
@@ -919,16 +1140,23 @@ write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
   theme$content_width_in <- lss_content_width_in("A4-portrait")
   theme$chrome <- chrome
   theme$chrome_lang <- lang
+  # The language tag of each content language, for Word's spelling checker:
+  # the first goes to styles.xml, the others to the rows of their language
+  # (form_block_table(), lss_apply_proofing()).
+  theme$lang_tags <- stats::setNames(
+    lss_proofing_tags(proofing_lang, languages), languages
+  )
 
   doc <- officer::read_docx()
   survey_title <- loc_text(spec$title, languages[[1L]])
   doc <- officer::body_add_fpar(
     doc,
-    officer::fpar(officer::ftext(
+    officer::fpar(lss_proofing_run(officer::ftext(
       survey_title,
       prop = officer::fp_text(font.family = theme$font_body,
                               font.size = theme$size_heading1,
-                              bold = TRUE, color = theme$color_primary))))
+                              bold = TRUE, color = theme$color_primary)),
+      theme, languages[[1L]])))
   doc <- officer::body_add_par(doc, "")
 
   doc <- form_add_block(doc, theme,
@@ -943,7 +1171,8 @@ write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
       doc <- form_add_block(
         doc, theme,
         form_rows_for_question(q, lss_kinds, chrome, languages, hints),
-        chrome$form_block_question, as.character(q$code))
+        chrome$form_block_question, as.character(q$code),
+        title_hint = if (isTRUE(hints)) chrome$form_hint_code)
     }
   }
   for (k in seq_along(spec$quotas)) {
@@ -966,6 +1195,10 @@ write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
     doc,
     lss_render_section_props("A4-portrait", 1L, theme = theme,
                              header_titles = character(0)))
+  # The officer template declares en-US for the whole document: the first
+  # language takes its place, the marked blocks declare the others.
+  lss_q_set_styles_lang(doc, theme$lang_tags[[1]])
+  lss_apply_proofing(doc, theme)
   print(doc, target = path)
 
   n_q <- sum(vapply(spec$groups, function(g) length(g$questions), integer(1)))
@@ -1002,6 +1235,8 @@ write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
 #'   then requires each of them: a questionnaire with a missing translation
 #'   is what [audit_lss()] exists to catch. Independent of `lang`, which only
 #'   sets the language of the form's own labels.
+#' @param proofing_lang `NULL`, or the language tags of the form, as in
+#'   [write_form_docx()].
 #'
 #' @return Invisibly, the path to the written file.
 #'
@@ -1024,19 +1259,23 @@ write_form_docx <- function(spec, path, lang = NULL, hints = FALSE,
 #'   out <- tempfile(fileext = ".docx")
 #'   lss_template_docx(out, lang = "fr", kinds = c("single", "multiple"))
 #'   file.exists(out)
-#'
-#'   # A bilingual questionnaire, with French labels on the form itself.
+#' }
+#' \donttest{
+#' # A bilingual questionnaire, with French labels on the form itself.
+#' if (requireNamespace("officer", quietly = TRUE) &&
+#'     requireNamespace("flextable", quietly = TRUE)) {
 #'   both <- tempfile(fileext = ".docx")
 #'   lss_template_docx(both, lang = "fr", languages = c("fr", "en"),
 #'                     kinds = "single")
 #'   file.exists(both)
 #' }
+#' }
 #' @seealso [write_form_docx()] to render an existing specification,
 #'   [lss_spec()], [write_lss()].
 #' @export
 lss_template_docx <- function(path, lang = "fr", kinds = lss_kinds$kind,
-                              languages = lang) {
+                              languages = lang, proofing_lang = NULL) {
   lang <- lss_resolve_chrome_lang(lang, character(0))
   write_form_docx(lss_example_spec(kinds, lang, languages), path, lang = lang,
-                  hints = TRUE)
+                  hints = TRUE, proofing_lang = proofing_lang)
 }

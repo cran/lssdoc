@@ -1,4 +1,4 @@
-# Content-snapshot tests for render_questionnaire().
+# Content-snapshot tests for render_documentation().
 #
 # Each test renders a small docx and asserts that specific tokens are
 # present (or absent) in the document text. These are not exact-byte
@@ -15,27 +15,39 @@ lss_render_text <- function(lss, ..., template = "cards") {
   skip_if_not_installed("flextable")
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
-  render_questionnaire(lss, out, template = template, ...)
+  render_documentation(lss, out, template = template, ...)
   s <- officer::docx_summary(officer::read_docx(out))
   paste(s$text[!is.na(s$text)], collapse = " | ")
 }
 
-# ---- Cover subtitle is the single-word localized noun --------------
+# The same text, of the demo survey rendered once per set of arguments for
+# the whole run (demo_docx(), helper-fixtures.R).
+demo_render_text <- function(..., template = "cards") {
+  skip_on_cran()
+  skip_if_not_installed("officer")
+  skip_if_not_installed("flextable")
+  s <- officer::docx_summary(officer::read_docx(
+    demo_docx(template = template, ...)
+  ))
+  paste(s$text[!is.na(s$text)], collapse = " | ")
+}
 
-test_that("the cover subtitle is the single localized noun in English", {
+# ---- Cover subtitle: "Questionnaire documentation", localized ------
+
+test_that("the cover subtitle reads 'Questionnaire documentation' in English", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "en")
-  expect_true(grepl("\\bQuestionnaire\\b", txt))
+  txt <- demo_render_text(chrome_lang = "en")
+  expect_true(grepl("Questionnaire documentation", txt, fixed = TRUE))
   # The previous long subtitle must NOT be there.
   expect_false(grepl("LimeSurvey questionnaire review", txt))
 })
 
-test_that("the cover subtitle localizes to 'Fragebogen' in German chrome", {
+test_that("the cover subtitle localizes to 'Fragebogendokumentation' in German chrome", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "de")
-  expect_true(grepl("Fragebogen", txt))
+  txt <- lss_render_text(small_lss(), chrome_lang = "de")
+  expect_true(grepl("Fragebogendokumentation", txt, fixed = TRUE))
 })
 
 # ---- Mandatory header: full word in cards, abbreviated in table ----
@@ -43,14 +55,14 @@ test_that("the cover subtitle localizes to 'Fragebogen' in German chrome", {
 test_that("cards template uses the full 'Mandatory' header in English", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), template = "cards", chrome_lang = "en")
+  txt <- demo_render_text(template = "cards", chrome_lang = "en")
   expect_true(grepl("Mandatory", txt))
 })
 
 test_that("table template uses the abbreviated 'Mand.' header in English", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), template = "table", chrome_lang = "en")
+  txt <- demo_render_text(template = "table", chrome_lang = "en")
   expect_true(grepl("Mand\\.", txt))
 })
 
@@ -59,7 +71,7 @@ test_that("table template uses the abbreviated 'Mand.' header in English", {
 test_that("show_raw_filter = FALSE (default) does not surface .NAOK in Filter cells", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "en")
+  txt <- demo_render_text(chrome_lang = "en")
   # The humanized form is the editorial default; the LimeSurvey
   # `.NAOK` token only appears when the user opts into the raw
   # expression. Cards header text doesn't naturally carry `.NAOK`,
@@ -77,7 +89,7 @@ test_that("show_raw_filter = TRUE surfaces the raw LimeSurvey expression", {
     nzchar(lss$questions$relevance) &
     lss$questions$relevance != "1"
   skip_if(!any(has_rel), "No non-trivial filters in the fixture")
-  txt <- lss_render_text(lss, chrome_lang = "en", show_raw_filter = TRUE)
+  txt <- demo_render_text(chrome_lang = "en", show_raw_filter = TRUE)
   # The raw LimeSurvey expression preserves the `==` operator and the
   # quoted answer code; the humanized default rewrites both (`=`, no
   # quotes), so the verbatim operator only surfaces in raw mode.
@@ -89,7 +101,7 @@ test_that("show_raw_filter = TRUE surfaces the raw LimeSurvey expression", {
 test_that("chrome_lang = 'fr' surfaces French labels and not their EN counterparts", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "fr")
+  txt <- lss_render_text(small_lss(), chrome_lang = "fr")
   expect_true(grepl("Filtre", txt))
   expect_true(grepl("Obligatoire", txt))
   # The EN-only label must NOT appear when chrome_lang is fr.
@@ -101,7 +113,7 @@ test_that("chrome_lang = 'fr' surfaces French labels and not their EN counterpar
 test_that("the table of contents lists the document sections, not only groups", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "en")
+  txt <- demo_render_text(chrome_lang = "en")
   # The static TOC names the major sections (audit, consent,
   # questionnaire, quotas, variable index), each anchored to a heading.
   for (lbl in c("Table of contents", "Audit findings",
@@ -117,7 +129,7 @@ test_that("show_audit = TRUE places the audit findings heading near the top", {
   path <- system.file("extdata", "demo_survey.lss",
                       package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path), chrome_lang = "en", show_audit = TRUE)
+  txt <- demo_render_text(chrome_lang = "en", show_audit = TRUE)
   expect_true(grepl("Audit findings", txt))
 })
 
@@ -126,9 +138,8 @@ test_that("show_audit = TRUE places the audit findings heading near the top", {
 test_that("requested languages each appear as a column label in cards", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
-  txt <- lss_render_text(lss_cached(path),
-                         languages = c("fr", "de"),
-                         template = "cards", chrome_lang = "en")
+  txt <- demo_render_text(languages = c("fr", "de"),
+                          template = "cards", chrome_lang = "en")
   expect_true(grepl("Fran", txt))   # Francais (the localized name)
   expect_true(grepl("Deutsch", txt))
 })
@@ -139,7 +150,7 @@ test_that("every question code appears in the variable index", {
   path <- system.file("extdata", "demo_survey.lss", package = "lssdoc")
   skip_if_not(file.exists(path))
   lss <- lss_cached(path)
-  txt <- lss_render_text(lss, chrome_lang = "en", show_index = TRUE)
+  txt <- demo_render_text(chrome_lang = "en", show_index = TRUE)
   # Pick a few codes to spot-check (every question appearing would
   # be a stronger assertion but it would couple the test to the
   # fixture too tightly).
@@ -187,7 +198,7 @@ test_that("a multiple-choice question renders as a single grouped card", {
   # supportsources is a type-M question with 4 options coded 1..4.
   skip_if(!("supportsources" %in% lss$questions$title),
           "fixture changed; MC question absent")
-  txt <- lss_render_text(lss, chrome_lang = "en", languages = c("fr", "de"))
+  txt <- demo_render_text(chrome_lang = "en", languages = c("fr", "de"))
 
   # The meta band shows the variable family with the wildcard, not a
   # single column.
@@ -225,9 +236,7 @@ test_that("the multiple-choice stem appears once, not once per option", {
   skip_if_not_installed("officer")
   skip_if_not_installed("flextable")
   skip_on_cran()
-  out <- tempfile(fileext = ".docx")
-  on.exit(unlink(out), add = TRUE)
-  render_questionnaire(lss, out, chrome_lang = "en", languages = c("fr", "de"))
+  out <- demo_docx(chrome_lang = "en", languages = c("fr", "de"))
   s <- officer::docx_summary(officer::read_docx(out))
   cells <- s$text[!is.na(s$text)]
   # Strip HTML tags the stem may carry, then count exact-containment.

@@ -2,7 +2,7 @@
 #
 # Extracted from R/render_lss_docx.R. Contains the editorial petrol-blue
 # theme used by the cards and table templates, plus the validators for
-# the user-facing colors, ont, ont_code, logo, uthors and
+# the user-facing colors, font, font_code, logo, authors and
 # description arguments. The validators emit classed errors so the
 # rendering pipeline can be programmed against them.
 
@@ -55,7 +55,7 @@ lss_render_theme <- function(base_size = 10L) {
     # Body font: Calibri is pre-installed on Windows (and metric-substituted
     # with Carlito on Mac/Linux LibreOffice), so column widths computed at
     # render time match what the reader will see in every environment.
-    # Override at the call site via render_questionnaire(font = "...") when the
+    # Override at the call site via render_documentation(font = "...") when the
     # reader's machine has a preferred face installed (Source Sans 3,
     # IBM Plex Sans, a corporate brand font, ...).
     font_body = "Calibri",
@@ -63,7 +63,7 @@ lss_render_theme <- function(base_size = 10L) {
     # raw relevance expression, the variable index entries). Consolas is
     # installed on every recent Windows; LibreOffice substitutes a similar
     # mono face, and Word on macOS picks Menlo. Override via
-    # render_questionnaire(font_code = "JetBrains Mono") for sharper code style.
+    # render_documentation(font_code = "JetBrains Mono") for sharper code style.
     font_code = "Consolas",
     # Content sizes derive from base_size so one argument scales the whole
     # body. Defaults (base_size 10): meta 8, lang header 9, question 10,
@@ -110,7 +110,7 @@ lss_normalize_authors <- function(authors) {
     lssdoc_abort(
       c(
         "{.arg authors} must be {.code NULL}, a character vector, or a list of named lists.",
-        "i" = "See {.fn render_questionnaire} for the accepted shapes."
+        "i" = "See {.fn render_documentation} for the accepted shapes."
       ),
       class = "lssdoc_bad_authors"
     )
@@ -230,6 +230,24 @@ lss_validate_colors <- function(colors) {
     )
   }
   stats::setNames(colors, paste0("color_", names(colors)))
+}
+
+#' Validate the `base_size` argument and return it as an integer
+#'
+#' Shared by [render_documentation()] and [render_questionnaire()]: a single
+#' number of points between 7 and 16, rounded to the nearest integer.
+#' @keywords internal
+#' @noRd
+lss_validate_base_size <- function(base_size, call = rlang::caller_env()) {
+  if (!is.numeric(base_size) || length(base_size) != 1L || is.na(base_size) ||
+      base_size < 7L || base_size > 16L) {
+    lssdoc_abort(
+      "{.arg base_size} must be a single number between 7 and 16 (points).",
+      class = "lssdoc_bad_base_size",
+      call = call
+    )
+  }
+  as.integer(round(base_size))
 }
 
 #' Validate the optional logo argument: NULL or an existing image path

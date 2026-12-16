@@ -14,5 +14,5 @@
     Condition
       Error in `lss_spec()`:
       ! Invalid specification for question "q1".
-      x Unknown kind "wat": use one of "single", "dropdown", "singlecomment", "multiple", "array", "array5", "array10", "arrayyesno", "arraytrend", "ranking", "multitext", "multinumeric", "text", "shorttext", "hugetext", "numeric", "date", "yesno", "gender", "fivepoint", "display".
+      x Unknown kind "wat": use one of "single", "dropdown", "singlecomment", "multiple", "array", "array5", "array10", "arrayyesno", "arraytrend", "ranking", "multitext", "multinumeric", "text", "shorttext", "hugetext", "numeric", "date", "yesno", "gender", "fivepoint", "display", "arraytext", "arraynumeric", "equation".
 

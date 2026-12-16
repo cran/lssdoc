@@ -1,4 +1,4 @@
-# Multilingual emission (0.3.0, step 4).
+# Multilingual emission: write_lss() with several languages.
 #
 # The reference for the format is `inst/extdata/demo_survey.lss`, a real
 # four-language LimeSurvey export: one row per entity AND per language in
@@ -294,7 +294,7 @@ test_that("the example spec can be built in several languages", {
                            languages = c("fr", "en"))
   expect_identical(spec$languages, c("fr", "en"))
   expect_identical(spec$title,
-                   list(fr = "Questionnaire d'exemple lssdoc",
+                   list(fr = "Questionnaire d\u2019exemple lssdoc",
                         en = "lssdoc example questionnaire"))
   expect_identical(names(spec$welcome), c("fr", "en"))
   expect_length(spec$welcome$fr, 2L)
@@ -309,7 +309,8 @@ test_that("the example spec can be built in several languages", {
   # the monolingual generator is untouched
   mono <- lss_example_spec(kinds = "single", lang = "fr")
   expect_identical(mono$languages, "fr")
-  expect_identical(mono$title, list(fr = "Questionnaire d'exemple lssdoc"))
+  expect_identical(mono$title,
+                   list(fr = "Questionnaire d\u2019exemple lssdoc"))
 })
 
 test_that("a bilingual spec survives the Word form round trip", {
@@ -341,14 +342,15 @@ test_that("a bilingual spec survives the Word form round trip", {
     sort(unique(as.data.frame(lss$question_l10ns)$language)), c("en", "fr"))
 })
 
-test_that("render_questionnaire() renders a bilingual emitted file", {
+test_that("render_documentation() renders a bilingual emitted file", {
+  skip_on_cran()
   skip_if_no_docx()
   lss_file <- write_spec(bi_spec())
   out <- tempfile(fileext = ".docx")
   on.exit(unlink(out), add = TRUE)
 
   suppressMessages(
-    render_questionnaire(lss_file, out, languages = c("fr", "en")))
+    render_documentation(lss_file, out, languages = c("fr", "en")))
   expect_true(file.exists(out))
   expect_gt(file.size(out), 0)
 })

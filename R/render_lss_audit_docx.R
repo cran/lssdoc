@@ -15,7 +15,8 @@
                                   colors = NULL,
                                   authors = NULL,
                                   description = NULL,
-                                  chrome_lang = NULL) {
+                                  chrome_lang = NULL,
+                                  proofing_lang = NULL) {
   if (!inherits(lss, "lss")) {
     lssdoc_abort(
       "{.arg lss} must be an {.cls lss} object from {.fn read_lss}.",
@@ -60,6 +61,13 @@
   chrome_lang <- lss_resolve_chrome_lang(chrome_lang, model$languages)
   theme$chrome <- lss_chrome_strings(chrome_lang)
   theme$chrome_lang <- chrome_lang
+  # The language tag of each language of the report, for Word's spelling
+  # checker: the first goes to styles.xml, the chrome and the English
+  # messages of the audit to their runs (lss_proofing_run(),
+  # lss_proofing_mark(), lss_apply_proofing()).
+  theme$lang_tags <- stats::setNames(
+    lss_proofing_tags(proofing_lang, model$languages), model$languages
+  )
   audit <- audit_lss(lss)
 
   cli::cli_progress_update(set = 1L, status = "Rendering cover and findings")
@@ -78,6 +86,11 @@
   )
   section <- lss_render_section_props("A4-portrait", length(model$languages))
   doc <- officer::body_set_default_section(doc, section)
+  # The officer template declares en-US for the whole document: the first
+  # language takes its place, the runs and tables marked on the way declare
+  # the others, and the code is left out of proofing.
+  lss_q_set_styles_lang(doc, theme$lang_tags[[1]])
+  lss_apply_proofing(doc, theme)
   print(doc, target = output)
   cli::cli_progress_update(set = 3L)
   cli::cli_progress_done()
@@ -100,26 +113,26 @@ lss_render_audit_full <- function(doc, audit, theme) {
   chrome <- theme$chrome
   doc <- officer::body_add_fpar(
     doc,
-    officer::fpar(officer::ftext(
+    officer::fpar(lss_proofing_run(officer::ftext(
       chrome$audit_findings_title,
       prop = officer::fp_text(
         font.family = theme$font_body, font.size = theme$size_heading1,
         bold = TRUE, color = theme$color_primary
       )
-    )),
+    ), theme)),
     style = "heading 1"
   )
 
   if (audit$n_findings == 0) {
     doc <- officer::body_add_fpar(
       doc,
-      officer::fpar(officer::ftext(
+      officer::fpar(lss_proofing_run(officer::ftext(
         chrome$audit_no_anomalies,
         prop = officer::fp_text(
           font.family = theme$font_body, font.size = theme$size_question,
           color = theme$color_text, italic = TRUE
         )
-      ))
+      ), theme))
     )
     return(doc)
   }
@@ -130,13 +143,13 @@ lss_render_audit_full <- function(doc, audit, theme) {
   )
   doc <- officer::body_add_fpar(
     doc,
-    officer::fpar(officer::ftext(
+    officer::fpar(lss_proofing_run(officer::ftext(
       summary_line,
       prop = officer::fp_text(
         font.family = theme$font_body, font.size = theme$size_question,
         color = theme$color_text
       )
-    ))
+    ), theme))
   )
 
   # Section titles per severity bucket. We pluralize the chrome
@@ -158,13 +171,13 @@ lss_render_audit_full <- function(doc, audit, theme) {
     doc <- officer::body_add_par(doc, "", style = "Normal")
     doc <- officer::body_add_fpar(
       doc,
-      officer::fpar(officer::ftext(
+      officer::fpar(lss_proofing_run(officer::ftext(
         sprintf("%s (%d)", sev_meta[[sev]]$title, nrow(rows)),
         prop = officer::fp_text(
           font.family = theme$font_body, font.size = theme$size_heading2,
           bold = TRUE, color = sev_meta[[sev]]$color
         )
-      )),
+      ), theme)),
       style = "heading 2"
     )
     ft <- flextable::flextable(
@@ -199,6 +212,11 @@ lss_render_audit_full <- function(doc, audit, theme) {
     ft <- flextable::width(ft, j = "location", width = 2.2, unit = "in")
     ft <- flextable::width(ft, j = "language", width = 0.5, unit = "in")
     ft <- flextable::width(ft, j = "message", width = 3.6, unit = "in")
+    # The header is chrome. audit_lss() writes its findings in English, as
+    # in the audit section of the documentation; the check is an
+    # identifier and the language column holds codes.
+    ft <- lss_proofing_mark(ft, theme, body = c("code", "en", "code", "en"),
+                            header = rep("chrome", 4L))
     doc <- flextable::body_add_flextable(doc, ft, align = "center")
   }
   doc

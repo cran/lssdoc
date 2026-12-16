@@ -24,8 +24,15 @@ belonging to the per-language \code{surveys_languagesettings} table
 \code{surveyls_description}, the e-mail templates, ...) takes either a
 single string applied to every language or a list or vector keyed by
 language code -- see the \emph{Languages} section. The defaults ship with
-the package and come from a real LimeSurvey 6 export, scrubbed -- see
-\code{lss_default_surveys_fields} in the sources for the rationale.}
+the package. They come from a real export of LimeSurvey
+7.0.0-beta1, scrubbed, and from the defaults of a fresh LimeSurvey
+7.14.0 installation for the five fields added since -- see
+\code{lss_default_surveys_fields} in the sources for the rationale. One of
+these five is \code{code}, the "Internal title" of the survey (one value,
+not translated, of at most 128 characters in LimeSurvey), written
+empty unless \code{settings} gives it. The name of a field LimeSurvey
+7.14.0 no longer has (\code{nokeyboard}, \code{othersettings}) is refused like
+any unknown name.}
 }
 \value{
 Invisibly, the path to the written file.
@@ -36,20 +43,22 @@ Invisibly, the path to the written file.
 \details{
 \strong{Experimental.} Turn an \code{\link[=lss_spec]{lss_spec()}} specification into a
 LimeSurvey structure file (\code{.lss}) that imports directly through
-\emph{Create survey -> Import}. The output targets LimeSurvey 6
-(DBVersion 700). The emitted file can be
+\emph{Create survey -> Import}. The file has the structure LimeSurvey
+7.15.0 exports (DBVersion 724, as in 7.14.0). The emitted file can be
 read back with \code{\link[=read_lss]{read_lss()}}, checked with \code{\link[=audit_lss]{audit_lss()}} and rendered
-with \code{\link[=render_questionnaire]{render_questionnaire()}} -- so the document reviewers read is
+with \code{\link[=render_documentation]{render_documentation()}} -- so the document reviewers read is
 produced from the very file LimeSurvey receives.
 
-Mapping choices, each validated against real LimeSurvey 6 imports:
+Mapping choices:
 \itemize{
 \item Each kind maps to a LimeSurvey type and theme attested by a corpus
 of real exports (see \code{lss_kinds} in the sources). Options of
-single-choice lists, rankings and array columns are emitted as
-\code{answers}; options of multiple-choice questions, item batteries and
-array rows as \code{subquestions}; scalar kinds and implicit scales
-(yes/no, gender, five-point, 5/10-point arrays) emit none.
+single-choice lists and the columns of an \code{array} are emitted as
+\code{answers}; options of multiple-choice questions, rankings, item
+batteries and array rows as \code{subquestions}; scalar kinds, equations
+and implicit scales (yes/no, gender, five-point, 5/10-point arrays)
+emit none. The columns of \code{arraytext} and \code{arraynumeric} are
+subquestions too, on a second scale (\code{scale_id} 1), after the rows.
 \item The native \code{other} option is emitted as \code{other = "Y"} plus the
 localized attribute \code{other_replace_text}. Localized attributes MUST
 carry the language code: emitted without one, LimeSurvey silently
@@ -68,6 +77,27 @@ separated by \verb{;}.
 overridable through the question's \code{attributes}.
 }
 }
+\section{LimeSurvey version}{
+
+The file follows the structure of LimeSurvey 7.15.0, the same as that
+of 7.14.0 (DBVersion 724). The items of a
+ranking are written as subquestions, where LimeSurvey has stored them
+since 7.0.0. LimeSurvey 6 and the versions before it look for them
+among the answer options, so a file that holds a ranking is not for
+those versions.
+
+The output of lssdoc 0.3.0 was checked by importing it into
+LimeSurvey 7.0.0-beta1. What changed since to follow 7.14.0 (the form
+of a ranking, the fields of the \code{surveys} section) comes from the
+source code of that version. It was then checked on LimeSurvey 7.14.0:
+a survey with one question of each kind, display conditions and a
+quota imported without a warning, and its re-export gave back every
+question, answer option, text, attribute and quota as written. A
+bilingual survey of the three kinds added in lssdoc 0.4.0 imported as
+well. The same survey then went through the same import and export on
+LimeSurvey 7.15.0, and the re-export matched the one from 7.14.0.
+}
+
 \section{Languages}{
 
 Every language the spec declares is written. The \code{surveys} row carries
@@ -124,5 +154,5 @@ audit_lss(out)
 }
 \seealso{
 \code{\link[=lss_spec]{lss_spec()}}, \code{\link[=read_lss]{read_lss()}}, \code{\link[=audit_lss]{audit_lss()}},
-\code{\link[=render_questionnaire]{render_questionnaire()}}.
+\code{\link[=render_documentation]{render_documentation()}}.
 }

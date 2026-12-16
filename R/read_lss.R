@@ -2,7 +2,7 @@
 #'
 #' Read a LimeSurvey survey structure export (`.lss`, an XML file) and turn
 #' it into a structured `lss` object that the rest of the package can
-#' audit ([audit_lss()]) and render ([render_questionnaire()],
+#' audit ([audit_lss()]) and render ([render_documentation()],
 #' [render_audit()]). Parsing is fully local: the file is never uploaded
 #' anywhere.
 #'
@@ -17,16 +17,45 @@
 #'   localized text sections (`survey_language_settings`, `group_l10ns`,
 #'   `question_l10ns`, `answer_l10ns`), which carry the per-language
 #'   titles, labels, and help texts. All values are read verbatim as
-#'   character.
+#'   character. The element `defaultvalues` holds the default values of
+#'   the questions, one row per value and language, with the columns
+#'   `qid`, `sqid`, `scale_id`, `specialtype`, `language` and `value`. It
+#'   joins the sections `defaultvalues` and `defaultvalue_l10ns` of the
+#'   file, and has no row when the file holds no default value.
+#'   The element `assessments` holds the assessment rules of the survey, one
+#'   row per rule and language, with the columns of the section of the file
+#'   (`id`, `sid`, `scope`, `gid`, `name`, `minimum`, `maximum`, `message`,
+#'   `language`). It has no row when the file holds no rule.
 #'
 #' @details
-#' The `.lss` format is a LimeSurvey XML export. Since DBVersion 4xx/7xx
-#' the translatable text lives in dedicated localization sections
-#' (`*_l10ns`), keyed by language, while the structural sections hold
-#' identifiers and settings. `read_lss()` reads every section into a tidy
-#' data frame without mutating any user-facing identifier or text. A
+#' The `.lss` format is a LimeSurvey XML export. Since LimeSurvey 4.0
+#' (DBVersion 400) the translatable text lives in dedicated localization
+#' sections (`*_l10ns`), keyed by language, while the structural sections
+#' hold identifiers and settings. `read_lss()` reads every section into a
+#' tidy data frame without mutating any user-facing identifier or text. A
 #' field that is present but empty (e.g. `<help/>`) is read as `""`; a
 #' field that is absent from a row is read as `NA`.
+#'
+#' lssdoc follows the structure of LimeSurvey 7.15.0, the same as that of
+#' 7.14.0 (DBVersion 724). A file with a DBVersion from 400 to 724 is read
+#' without a warning. An older file has no `*_l10ns` section and is refused
+#' with the error `lssdoc_unsupported_db_version`.
+#'
+#' LimeSurvey raises its DBVersion every week or two, and most of these
+#' updates leave the export of a survey as it was. A file of a later
+#' release of LimeSurvey 7 (DBVersion 725 to 799) is read without a
+#' warning as long as it holds only the sections that LimeSurvey 7.15.0
+#' exports, since `read_lss()` reads every field of a section, a new one
+#' included. If it holds another section, the warning
+#' `lssdoc_newer_dbversion` names it: lssdoc does not read it. A file of
+#' LimeSurvey 8 or later (DBVersion 800 and up) is read with the same
+#' warning, which then also has the class `lssdoc_untested_db_version`.
+#'
+#' The object keeps the file as written. A question that an older
+#' LimeSurvey stored in another form (the items of a ranking as answer
+#' options, a map question as a short text) is put in the form of 7.15.0
+#' by the functions that audit and render the object, never in the object
+#' itself.
 #'
 #' Failure is graceful by construction: a malformed, truncated, or
 #' non-UTF-8 file is refused in R with a classed `lssdoc_invalid_xml`
@@ -171,7 +200,9 @@ read_lss <- function(file) {
     xml2::xml_name(root)
   }
   if (is.na(root_name) || !identical(root_name, "document")) {
-    found <- if (is.na(root_name)) "none" else root_name
+    # A document without a root: libxml2 fails before it gets here, the
+    # guard stays for a parser that would not.
+    found <- if (is.na(root_name)) "none" else root_name # nocov
     lssdoc_abort(
       c(
         "{.path {file}} is not a LimeSurvey survey structure file.",
@@ -203,7 +234,8 @@ read_lss <- function(file) {
   }
 
   db_version <- lss_scalar(doc, "DBVersion")
-  lss_check_db_version(db_version, file)
+  lss_check_db_version(db_version, file,
+                       sections = xml2::xml_name(xml2::xml_children(doc)))
 
   languages <- xml2::xml_text(
     xml2::xml_find_all(doc, "/document/languages/language", ns = character())
@@ -235,7 +267,9 @@ read_lss <- function(file) {
       conditions = lss_section(doc, "conditions"),
       quotas = lss_section(doc, "quota"),
       quota_members = lss_section(doc, "quota_members"),
-      quota_languagesettings = lss_section(doc, "quota_languagesettings")
+      quota_languagesettings = lss_section(doc, "quota_languagesettings"),
+      defaultvalues = lss_default_values(doc),
+      assessments = lss_assessments(doc)
     ),
     class = "lss"
   )
@@ -297,25 +331,26 @@ lss_transcode_utf16 <- function(raw, from, file, call = rlang::caller_env()) {
 
 #' Validate the `.lss` DBVersion against the supported window
 #'
-#' The package was designed around DBVersion 4xx-7xx: the family of
-#' schemas that splits structural and localized content into
-#' `*_l10ns` sections. Older versions (< 400) use a flat schema and
-#' parsing silently produces an `lss` object with missing translations.
-#' Versions newer than the schema the package targets
-#' (`LSS_DBVERSION`, LimeSurvey 6) have not been validated -- we warn
-#' but let the call proceed so users can give feedback when a newer
-#' schema lands.
+#' The package reads the schemas that split structural and localized
+#' content into `*_l10ns` sections: DBVersion 400 (LimeSurvey 4.0, whose
+#' database update `Update_400.php` creates those tables) and later. Older
+#' versions (< 400) use a flat schema and are refused. The package follows
+#' LimeSurvey `LSS_LIMESURVEY_VERSION` (DBVersion `LSS_DBVERSION`). A newer
+#' file of LimeSurvey 7 (below DBVersion 800) is read quietly when its
+#' top-level elements, `sections`, are all in `LSS_SECTIONS`, and with a
+#' warning that names the others when not. From DBVersion 800 on, the
+#' warning comes whatever the sections, with a second class.
 #'
 #' @keywords internal
 #' @noRd
-lss_check_db_version <- function(db_version, file) {
+lss_check_db_version <- function(db_version, file, sections = character()) {
   v <- suppressWarnings(as.integer(db_version))
   if (is.na(v)) {
     # No DBVersion element or non-integer: very old or hand-crafted.
     lssdoc_warn(
       c(
         "Could not read {.field DBVersion} from {.path {file}}.",
-        "i" = "lssdoc was designed for DBVersion 400-799. Parsing may produce incomplete results."
+        "i" = "lssdoc expects a {.field DBVersion} from 400 (LimeSurvey 4.0) to {LSS_DBVERSION} (LimeSurvey {LSS_LIMESURVEY_VERSION}). The result may be incomplete."
       ),
       class = "lssdoc_unknown_db_version"
     )
@@ -325,18 +360,25 @@ lss_check_db_version <- function(db_version, file) {
     lssdoc_abort(
       c(
         "{.path {file}} uses {.field DBVersion} {.val {db_version}}, which predates the {.code *_l10ns} schema.",
-        "i" = "lssdoc supports DBVersion 400 and later (LimeSurvey 3.x and newer).",
-        "i" = "Re-export the survey from a recent LimeSurvey installation, then retry."
+        "i" = "lssdoc needs {.field DBVersion} 400 or later, the files of LimeSurvey 4.0 and newer.",
+        "i" = "Import the survey into a recent LimeSurvey, export it again, then retry."
       ),
       class = "lssdoc_unsupported_db_version"
     )
   }
   if (v > as.numeric(LSS_DBVERSION)) {
     untested <- v >= 800L
+    unknown <- setdiff(sections, LSS_SECTIONS)
+    if (!untested && length(unknown) == 0L) {
+      return(invisible())
+    }
     lssdoc_warn(
       c(
         "{.path {file}} was exported by a newer LimeSurvey: {.field DBVersion} {.val {db_version}} > {.val {LSS_DBVERSION}}.",
-        "i" = "lssdoc targets LimeSurvey 6 ({.field DBVersion} {LSS_DBVERSION}); parsing may be incomplete.",
+        if (length(unknown) > 0L) {
+          c("!" = "It holds {length(unknown)} section{?s} lssdoc does not read: {.field {unknown}}.")
+        },
+        "i" = "lssdoc follows LimeSurvey {LSS_LIMESURVEY_VERSION} ({.field DBVersion} {LSS_DBVERSION}). It may not read everything a newer file holds.",
         if (untested) {
           c("i" = "Please report any incorrect rendering at {.url https://github.com/amaltawfik/lssdoc/issues}.")
         }
@@ -430,6 +472,61 @@ lss_section <- function(doc, name) {
 
   names(cols) <- fields
   as.data.frame(cols, stringsAsFactors = FALSE, check.names = FALSE)
+}
+
+#' The default values of a `.lss` file, in one data frame
+#'
+#' A file holds them in one of two forms. LimeSurvey 4 and later write
+#' `defaultvalues` (`dvid`, `qid`, `scale_id`, `sqid`, `specialtype`) and
+#' `defaultvalue_l10ns` (`id`, `dvid`, `language`, `defaultvalue`)
+#' (`application/helpers/export_helper.php`). LimeSurvey 3 wrote one table
+#' `defaultvalues` with `language` and `defaultvalue` in each row, a form
+#' the importer of LimeSurvey 7.14.0 still reads (`importDefaultValues()`,
+#' `application/helpers/admin/import_helper.php`). `read_lss()` refuses a
+#' file of LimeSurvey 3, so the one-table form is read only in a file of a
+#' later version that holds it, where the importer reads it too.
+#'
+#' Whatever the form, the result has the columns `qid`, `sqid`, `scale_id`,
+#' `specialtype`, `language` and `value`, all character, one row per value
+#' and language. In the two-table form the translations are joined to their
+#' row on `dvid`, in the order of the rows of `defaultvalues`; a translation
+#' whose `dvid` is not there, and a row without a translation, give no row
+#' (so do the rows of `defaultvalues` when the file has no
+#' `defaultvalue_l10ns` and no `defaultvalue` column). A column the file
+#' lacks is `NA`. A file without default values gives that data frame with
+#' no row.
+#'
+#' @keywords internal
+#' @noRd
+lss_default_values <- function(doc) {
+  dv <- lss_section(doc, "defaultvalues")
+  cols <- c("qid", "sqid", "scale_id", "specialtype")
+  col <- function(df, name, rows = seq_len(nrow(df))) {
+    if (name %in% names(df)) as.character(df[[name]][rows]) else rep(NA_character_, length(rows))
+  }
+  if (is.null(dv)) dv <- data.frame()
+  l10n <- if (nrow(dv) > 0L) lss_section(doc, "defaultvalue_l10ns")
+  if (!is.null(l10n) && "dvid" %in% names(dv)) {
+    at <- match(col(l10n, "dvid"), col(dv, "dvid"))
+    k <- which(!is.na(at))
+    k <- k[order(at[k], k)]
+    rows <- at[k]
+    language <- col(l10n, "language", k)
+    value <- col(l10n, "defaultvalue", k)
+  } else if ("defaultvalue" %in% names(dv)) {
+    rows <- seq_len(nrow(dv))
+    language <- col(dv, "language")
+    value <- col(dv, "defaultvalue")
+  } else {
+    # Rows of the two-table form without their translations.
+    rows <- integer(0)
+    language <- value <- character(0)
+  }
+  out <- lapply(cols, function(cc) col(dv, cc, rows))
+  names(out) <- cols
+  out$language <- language
+  out$value <- value
+  as.data.frame(out, stringsAsFactors = FALSE)
 }
 
 #' @export

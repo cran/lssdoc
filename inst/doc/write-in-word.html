@@ -343,11 +343,11 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(lssdoc)</span></code></pre></div>
 <p>Many questionnaires are written by people who live in Word, not in R:
-researchers, methodologists, translators, ethics committees. lssdoc lets
-them write the questionnaire in a <strong>Word form</strong> and turns
-that form into a LimeSurvey <code>.lss</code> file ready to import.
-Nothing is typed twice, nothing is uploaded anywhere, and every mistake
-is reported before LimeSurvey ever sees the file.</p>
+researchers, methodologists, translators. lssdoc lets them write the
+questionnaire in a <strong>Word form</strong> and turns that form into a
+LimeSurvey <code>.lss</code> file ready to import. Nothing is typed
+twice, nothing is uploaded anywhere, and every mistake is reported
+before LimeSurvey ever sees the file.</p>
 <p>The workflow has four steps and four functions:</p>
 <ol style="list-style-type: decimal">
 <li><code>lss_template_docx()</code> writes a blank form.</li>
@@ -377,7 +377,7 @@ and hints — English, French, German, Spanish or Italian — independently
 of the questionnaire’s own languages.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>template <span class="ot">&lt;-</span> <span class="fu">tempfile</span>(<span class="at">fileext =</span> <span class="st">&quot;.docx&quot;</span>)</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="fu">lss_template_docx</span>(template, <span class="at">lang =</span> <span class="st">&quot;en&quot;</span>)</span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpK23XR3\file94dc4ea717e2.docx&#39; (21 questions, 2 groups, 1 quota).</span></span></code></pre></div>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpyS86hk\file6b10484e380e.docx&#39; (24 questions, 2 groups, 1 quota).</span></span></code></pre></div>
 <p>The person who writes the questionnaire often does not use R at all.
 The same blank forms can be downloaded from the <a href="https://amaltawfik.github.io/lssdoc/">package website</a>: a short
 one to fill in, in each of the five interface languages, and a longer
@@ -408,9 +408,9 @@ block, in the order of the questionnaire:</p>
 </tr>
 <tr class="odd">
 <td><strong>Question</strong></td>
-<td>Type, Mandatory, Filter, Wording, Help, then the rows the type
-needs: Options, Exclusive, Rows, Columns, Min. answers, Max. answers,
-Position of “Other”</td>
+<td>Type, Mandatory, Encrypted, Filter, Wording, Help, then the rows the
+type needs: Options, Exclusive, Rows, Columns, Min. answers, Max.
+answers, Position of “Other”, Settings</td>
 </tr>
 <tr class="even">
 <td><strong>Quota</strong></td>
@@ -466,9 +466,20 @@ extra rows are ignored, missing required rows are reported.</p>
 any of the five label languages (also <code>y</code>/<code>n</code>,
 <code>true</code>/<code>false</code>, <code>1</code>/<code>0</code>).
 Empty means no.</p>
+<p><strong>Encrypted.</strong> The same words as Mandatory.
+<code>yes</code> makes LimeSurvey store the answers to the question
+encrypted. Empty means no.</p>
 <p><strong>Filter.</strong> When the question should be shown only in
 some cases, write the condition in the small language of section 4.
 Empty means always shown.</p>
+<p><strong>Settings.</strong> Any other LimeSurvey setting of the
+question, one per line: <code>name = value</code>, as in
+<code>hidden = 1</code> or <code>numbers_only = 1</code>, with the name
+LimeSurvey gives it in its export. A setting LimeSurvey translates takes
+one line per language, the language in brackets:
+<code>prefix[fr] = CHF</code>. Empty means none. A form written from an
+existing survey fills this row, so that its settings come back in the
+<code>.lss</code>.</p>
 <p><strong>Several languages.</strong> Declare them in the Survey block,
 comma-separated, primary language first: <code>fr, en</code>. Every text
 field is then labelled once per language — <code>Wording [fr]</code>,
@@ -754,6 +765,39 @@ the blank form will not show it in the first place.</p>
 <td align="left"></td>
 <td align="left"></td>
 </tr>
+<tr class="even">
+<td align="left">arraytext</td>
+<td align="left">Array (texts)</td>
+<td align="left"></td>
+<td align="left">yes</td>
+<td align="left">yes</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left">arraynumeric</td>
+<td align="left">Array (numbers)</td>
+<td align="left"></td>
+<td align="left">yes</td>
+<td align="left">yes</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left">equation</td>
+<td align="left">Equation</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
 </tbody>
 </table>
 <p>Internally, LimeSurvey identifies a question type by a <strong>single
@@ -764,6 +808,15 @@ characters are punctuation: <code>!</code> is the dropdown list,
 package translates them — but they appear in the table returned by
 <code>lssdoc:::lss_kinds_reference()</code>, alongside the LimeSurvey
 theme name, for anyone comparing a form with a raw export.</p>
+<p>Two array types let the respondent fill each cell:
+<code>arraytext</code> takes a text and <code>arraynumeric</code> a
+number. Both need Rows and Columns, as <code>array</code> does.</p>
+<p>An <code>equation</code> asks nothing. LimeSurvey computes its value
+from the expression written in the Wording row, in braces:
+<code>{Q1 + Q2}</code>. Its block has no Mandatory row, since a computed
+value cannot be left unanswered. Word curls the quotes of an expression
+as you type, and <code>read_form_docx()</code> reads them back
+straight.</p>
 <p>Defaults shared by all types:</p>
 <table>
 <thead>
@@ -778,26 +831,30 @@ theme name, for anyone comparing a form with a raw export.</p>
 <td align="left">FALSE</td>
 </tr>
 <tr class="even">
+<td align="left">encrypted</td>
+<td align="left">FALSE</td>
+</tr>
+<tr class="odd">
 <td align="left">relevance</td>
 <td align="left">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">other</td>
 <td align="left">FALSE</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">exclusive</td>
 <td align="left">FALSE</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">option_code_from</td>
 <td align="left">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">language</td>
 <td align="left">fr</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">primary_language</td>
 <td align="left">1</td>
 </tr>
@@ -809,8 +866,8 @@ seen in a real export). They are listed with their reason:</p>
 <table>
 <colgroup>
 <col width="5%" />
-<col width="22%" />
-<col width="72%" />
+<col width="21%" />
+<col width="73%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -824,13 +881,14 @@ seen in a real export). They are listed with their reason:</p>
 <td align="left">P</td>
 <td align="left">Multiple choice with comments</td>
 <td align="left">Subquestion mechanism identical to
-<code>multiple</code>, but its LS6 theme name is not attested.</td>
+<code>multiple</code>, but its theme name is not attested by a real
+export.</td>
 </tr>
 <tr class="even">
 <td align="left">H</td>
 <td align="left">Array by column</td>
 <td align="left">Rows-and-columns shape identical to <code>array</code>
-(F), but its LS6 theme name is not attested.</td>
+(F), but its theme name is not attested by a real export.</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
@@ -839,43 +897,31 @@ seen in a real export). They are listed with their reason:</p>
 emitter does not write.</td>
 </tr>
 <tr class="even">
-<td align="left">;</td>
-<td align="left">Array (texts)</td>
-<td align="left">Needs dual-scale subquestions (the text columns live on
-scale_id 1): unproven mechanism.</td>
-</tr>
-<tr class="odd">
-<td align="left">:</td>
-<td align="left">Array (numbers)</td>
-<td align="left">Same unproven dual-scale subquestion mechanism as
-<code>;</code>.</td>
-</tr>
-<tr class="even">
-<td align="left">*</td>
-<td align="left">Equation</td>
-<td align="left">Collects no response and carries its formula in an
-attribute whose LS6 theme name is not attested.</td>
-</tr>
-<tr class="odd">
 <td align="left">|</td>
 <td align="left">File upload</td>
 <td align="left">Needs the file-upload attribute family (max size,
 allowed types), none of it attested.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">I</td>
 <td align="left">Language switch</td>
-<td align="left">Not a question: a language selector, with no attested
-LS6 theme name.</td>
+<td align="left">Not a question: a language selector, with no theme name
+attested by a real export.</td>
+</tr>
+<tr class="even">
+<td align="left">J</td>
+<td align="left">Map</td>
+<td align="left">A question type of its own since LimeSurvey 7.12.0, not
+yet seen in a real export.</td>
 </tr>
 </tbody>
 </table>
 </div>
 <div id="filters" class="section level2">
 <h2>4. Filters</h2>
-<p>A filter is a condition on an earlier question. Three forms are
-understood, and only these three, because they are the ones LimeSurvey
-handles without surprises:</p>
+<p>A filter is a condition on an earlier question. Five forms are
+understood, and only these five, because LimeSurvey handles them without
+surprises:</p>
 <table>
 <colgroup>
 <col width="50%" />
@@ -893,23 +939,32 @@ handles without surprises:</p>
 <td>Q1 was answered with code 2</td>
 </tr>
 <tr class="even">
+<td><code>Q1 != 2</code></td>
+<td>Q1 was not answered, or was answered with another code</td>
+</tr>
+<tr class="odd">
 <td><code>Q1 in [1, 3, autre]</code></td>
 <td>Q1 was answered with code 1, code 3 or the “Other” option</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>count(Q4) &gt;= 2</code></td>
 <td>at least two options of the multiple-choice question Q4 are
 ticked</td>
+</tr>
+<tr class="odd">
+<td><code>Q4[A] = Y</code></td>
+<td>the box of option A of Q4 is ticked (<code>Q4[A] != Y</code>: it is
+not)</td>
 </tr>
 </tbody>
 </table>
 <p><code>autre</code> (in any of the five languages) is the only way to
 refer to the “Other” option; codes are compared exactly as written. The
 target must be defined <strong>before</strong> the question that uses
-it, and must be a single-choice question for <code>=</code> and
-<code>in</code>, a multiple-choice question for <code>count()</code> —
-anything else is reported. Quota conditions use the <code>=</code> form
-only.</p>
+it, and must be a single-choice question for <code>=</code>,
+<code>!=</code> and <code>in</code>, a multiple-choice question for
+<code>count()</code> and for a box. Anything else is reported. Quota
+conditions use the <code>=</code> form only.</p>
 </div>
 <div id="check-the-form-then-read-it" class="section level2">
 <h2>5. Check the form, then read it</h2>
@@ -920,7 +975,7 @@ them in one pass instead of discovering them one by one.</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">check_form_docx</span>(template)</span>
 <span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co">#&gt; </span></span>
 <span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co">#&gt; ── lssdoc form check ───────────────────────────────────────────────────────────</span></span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt; File: &#39;C:\Users\at\AppData\Local\Temp\RtmpK23XR3\file94dc4ea717e2.docx&#39;</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt; File: &#39;C:\Users\at\AppData\Local\Temp\RtmpyS86hk\file6b10484e380e.docx&#39;</span></span>
 <span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; ✔ No problems found: the form reads.</span></span></code></pre></div>
 <p>Problems come in a few families, each with its own condition class so
 they can be caught programmatically:</p>
@@ -978,13 +1033,13 @@ specification:</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>spec <span class="ot">&lt;-</span> <span class="fu">read_form_docx</span>(template)</span>
 <span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>spec</span>
 <span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">#&gt; &lt;lss_spec&gt; &quot;lssdoc example questionnaire&quot; (en)</span></span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; 2 groups, 20 questions, 1 quota</span></span></code></pre></div>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; 2 groups, 22 questions, 1 quota</span></span></code></pre></div>
 </div>
 <div id="write-the-limesurvey-file" class="section level2">
 <h2>6. Write the LimeSurvey file</h2>
 <div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>lss_file <span class="ot">&lt;-</span> <span class="fu">tempfile</span>(<span class="at">fileext =</span> <span class="st">&quot;.lss&quot;</span>)</span>
 <span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="fu">write_lss</span>(spec, lss_file)</span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpK23XR3\file94dc3bd03ae8.lss&#39; (20 questions, 2 groups, 1 quota).</span></span></code></pre></div>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpyS86hk\file6b107c796c1d.lss&#39; (22 questions, 2 groups, 1 quota).</span></span></code></pre></div>
 <p>Import the file in LimeSurvey (<em>Surveys → Create → Import</em>).
 All declared languages are written, including the labels of “Other”
 options and every other localized attribute, which LimeSurvey silently
@@ -998,7 +1053,7 @@ see.</p>
 <span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="fu">audit_lss</span>(back)</span>
 <span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a><span class="co">#&gt; </span></span>
 <span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="co">#&gt; ── lssdoc audit ────────────────────────────────────────────────────────────────</span></span>
-<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt; File: &#39;C:\Users\at\AppData\Local\Temp\RtmpK23XR3\file94dc3bd03ae8.lss&#39;</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt; File: &#39;C:\Users\at\AppData\Local\Temp\RtmpyS86hk\file6b107c796c1d.lss&#39;</span></span>
 <span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="co">#&gt; Languages: &quot;en&quot;</span></span>
 <span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co">#&gt; ✔ No anomalies detected.</span></span></code></pre></div>
 <p>Second, keep the filled form: it is the source of the questionnaire,
@@ -1012,35 +1067,40 @@ Export it, read it, convert it, render the form:</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>lss <span class="ot">&lt;-</span> <span class="fu">read_lss</span>(<span class="fu">system.file</span>(<span class="st">&quot;extdata&quot;</span>, <span class="st">&quot;demo_survey.lss&quot;</span>, <span class="at">package =</span> <span class="st">&quot;lssdoc&quot;</span>))</span>
 <span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>form <span class="ot">&lt;-</span> <span class="fu">tempfile</span>(<span class="at">fileext =</span> <span class="st">&quot;.docx&quot;</span>)</span>
 <span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="fu">write_form_docx</span>(lss, form, <span class="at">lang =</span> <span class="st">&quot;en&quot;</span>, <span class="at">strict =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; Warning: Dropped 5 items `lss_spec()` cannot express.</span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; ✖ imc -- type: Equation (type &quot;*&quot;) is not authorable: Collects no response and</span></span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt;   carries its formula in an attribute whose LS6 theme name is not attested.</span></span>
-<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt; ✖ adaptability -- type: Array (numbers) (type &quot;:&quot;) is not authorable: Same</span></span>
-<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt;   unproven dual-scale subquestion mechanism as `;`.</span></span>
-<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; ✖ trustinstitutions -- type: Array (dual scale) (type &quot;1&quot;) is not authorable:</span></span>
-<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt;   Needs two answer scales (scale_id 0 and 1), which the emitter does not write.</span></span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; ✖ mediaquality -- type: Array (texts) (type &quot;;&quot;) is not authorable: Needs</span></span>
-<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt;   dual-scale subquestions (the text columns live on scale_id 1): unproven</span></span>
-<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a><span class="co">#&gt;   mechanism.</span></span>
-<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co">#&gt; ✖ quota fin -- quota: it combines 2 question(s); the spec expresses a quota on</span></span>
-<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a><span class="co">#&gt;   exactly one</span></span>
-<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a><span class="co">#&gt; ℹ The specification describes the rest of the survey.</span></span>
-<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a><span class="co">#&gt; Warning: Converting this survey into an `lss_spec()` is lossy.</span></span>
-<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a><span class="co">#&gt; ! HTML flattened to plain text in 3 fields: &quot;survey welcome text&quot;, &quot;survey end</span></span>
-<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="co">#&gt;   text&quot;, and &quot;text of question thankyou&quot;.</span></span>
-<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt; ! question respondentrole: the &quot;other&quot; option carries no label; the default</span></span>
-<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt;   wording is used</span></span>
-<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt; ! question nationality: the &quot;other&quot; option carries no label; the default</span></span>
-<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt;   wording is used</span></span>
-<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt; ! quota fin2: its end URL is dropped (the spec has no URL field)</span></span>
-<span id="cb9-25"><a href="#cb9-25" tabindex="-1"></a><span class="co">#&gt; ! survey settings datestamp, usecookie, allowsave, autoredirect, printanswers,</span></span>
-<span id="cb9-26"><a href="#cb9-26" tabindex="-1"></a><span class="co">#&gt;   showsurveypolicynotice and 41 more have no place in a specification;</span></span>
-<span id="cb9-27"><a href="#cb9-27" tabindex="-1"></a><span class="co">#&gt;   write_lss() re-emits its own defaults</span></span>
-<span id="cb9-28"><a href="#cb9-28" tabindex="-1"></a><span class="co">#&gt; ℹ Review the result, or fix the survey in the Word authoring form.</span></span>
-<span id="cb9-29"><a href="#cb9-29" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpK23XR3\file94dc6b774ad4.docx&#39; (43 questions, 6 groups, 1 quota).</span></span></code></pre></div>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; Warning: Dropped 6 items `lss_spec()` cannot express.</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; ✖ trustinstitutions -- type: Array (dual scale) (type &quot;1&quot;) is not authorable:</span></span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt;   Needs two answer scales (scale_id 0 and 1), which the emitter does not write.</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt; ✖ eservices -- type: Multiple choice with comments (type &quot;P&quot;) is not</span></span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt;   authorable: Subquestion mechanism identical to `multiple`, but its theme name</span></span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt;   is not attested by a real export.</span></span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt; ✖ quota fin -- quota: it combines 2 question(s); the spec expresses a quota on</span></span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt;   exactly one</span></span>
+<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt; ✖ group 2359 -- groups.grelevance: it carries a value a specification has no</span></span>
+<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a><span class="co">#&gt;   field for (&quot;age &gt;= 18&quot;), and write_lss() would re-emit &quot;1&quot; instead, changing</span></span>
+<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co">#&gt;   what the respondent meets</span></span>
+<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a><span class="co">#&gt; ✖ WORK, STUD -- subquestions.relevance: it carries a value a specification has</span></span>
+<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a><span class="co">#&gt;   no field for (&quot;workstatus == &quot;1&quot;&quot;), and write_lss() would re-emit &quot;1&quot;</span></span>
+<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a><span class="co">#&gt;   instead, changing what the respondent meets</span></span>
+<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a><span class="co">#&gt; ✖ langhome -- defaultvalues: a specification has no field for a default value</span></span>
+<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="co">#&gt;   and write_lss() writes none, so the fields these questions fill in advance</span></span>
+<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt;   would be empty, changing what the respondent meets</span></span>
+<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt; ℹ The specification describes the rest of the survey.</span></span>
+<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt; Warning: Converting this survey into an `lss_spec()` is lossy.</span></span>
+<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt; ! HTML flattened to plain text in 4 fields: &quot;survey welcome text&quot;, &quot;survey end</span></span>
+<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt;   text&quot;, &quot;help of question height&quot;, and &quot;text of question thankyou&quot;.</span></span>
+<span id="cb9-25"><a href="#cb9-25" tabindex="-1"></a><span class="co">#&gt; ! question respondentrole: the &quot;other&quot; option carries no label; the default</span></span>
+<span id="cb9-26"><a href="#cb9-26" tabindex="-1"></a><span class="co">#&gt;   wording is used</span></span>
+<span id="cb9-27"><a href="#cb9-27" tabindex="-1"></a><span class="co">#&gt; ! question nationality: the &quot;other&quot; option carries no label; the default</span></span>
+<span id="cb9-28"><a href="#cb9-28" tabindex="-1"></a><span class="co">#&gt;   wording is used</span></span>
+<span id="cb9-29"><a href="#cb9-29" tabindex="-1"></a><span class="co">#&gt; ! quota fin2: its end URL is dropped (the spec has no URL field)</span></span>
+<span id="cb9-30"><a href="#cb9-30" tabindex="-1"></a><span class="co">#&gt; ! survey settings datestamp, usecookie, allowsave, autoredirect, printanswers,</span></span>
+<span id="cb9-31"><a href="#cb9-31" tabindex="-1"></a><span class="co">#&gt;   showsurveypolicynotice and 40 more have no place in a specification;</span></span>
+<span id="cb9-32"><a href="#cb9-32" tabindex="-1"></a><span class="co">#&gt;   write_lss() re-emits its own defaults</span></span>
+<span id="cb9-33"><a href="#cb9-33" tabindex="-1"></a><span class="co">#&gt; ℹ Review the result, or fix the survey in the Word authoring form.</span></span>
+<span id="cb9-34"><a href="#cb9-34" tabindex="-1"></a><span class="co">#&gt; ✔ Wrote &#39;C:\Users\at\AppData\Local\Temp\RtmpyS86hk\file6b1028592087.docx&#39; (46 questions, 6 groups, 1 quota).</span></span></code></pre></div>
 <p>The conversion is honest about its limits. Question types the form
-does not support and filters written in LimeSurvey’s full expression
-language cannot be expressed in the form: by default
+does not support, filters written in LimeSurvey’s full expression
+language and default values cannot be expressed in the form: by default
 (<code>strict = TRUE</code>) the conversion refuses and lists every such
 item; with <code>strict = FALSE</code> it drops them and warns, naming
 each one, so nothing disappears silently. HTML in texts is turned into

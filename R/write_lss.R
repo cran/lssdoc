@@ -4,10 +4,10 @@
 #'
 #' \strong{Experimental.} Turn an [lss_spec()] specification into a
 #' LimeSurvey structure file (`.lss`) that imports directly through
-#' *Create survey -> Import*. The output targets LimeSurvey 6
-#' (DBVersion 700). The emitted file can be
+#' *Create survey -> Import*. The file has the structure LimeSurvey
+#' 7.15.0 exports (DBVersion 724, as in 7.14.0). The emitted file can be
 #' read back with [read_lss()], checked with [audit_lss()] and rendered
-#' with [render_questionnaire()] -- so the document reviewers read is
+#' with [render_documentation()] -- so the document reviewers read is
 #' produced from the very file LimeSurvey receives.
 #'
 #' @param spec An [lss_spec()] object, or a plain list with the same
@@ -24,20 +24,29 @@
 #'   `surveyls_description`, the e-mail templates, ...) takes either a
 #'   single string applied to every language or a list or vector keyed by
 #'   language code -- see the *Languages* section. The defaults ship with
-#'   the package and come from a real LimeSurvey 6 export, scrubbed -- see
-#'   `lss_default_surveys_fields` in the sources for the rationale.
+#'   the package. They come from a real export of LimeSurvey
+#'   7.0.0-beta1, scrubbed, and from the defaults of a fresh LimeSurvey
+#'   7.14.0 installation for the five fields added since -- see
+#'   `lss_default_surveys_fields` in the sources for the rationale. One of
+#'   these five is `code`, the "Internal title" of the survey (one value,
+#'   not translated, of at most 128 characters in LimeSurvey), written
+#'   empty unless `settings` gives it. The name of a field LimeSurvey
+#'   7.14.0 no longer has (`nokeyboard`, `othersettings`) is refused like
+#'   any unknown name.
 #'
 #' @return Invisibly, the path to the written file.
 #'
 #' @details
-#' Mapping choices, each validated against real LimeSurvey 6 imports:
+#' Mapping choices:
 #'
 #' * Each kind maps to a LimeSurvey type and theme attested by a corpus
 #'   of real exports (see `lss_kinds` in the sources). Options of
-#'   single-choice lists, rankings and array columns are emitted as
-#'   `answers`; options of multiple-choice questions, item batteries and
-#'   array rows as `subquestions`; scalar kinds and implicit scales
-#'   (yes/no, gender, five-point, 5/10-point arrays) emit none.
+#'   single-choice lists and the columns of an `array` are emitted as
+#'   `answers`; options of multiple-choice questions, rankings, item
+#'   batteries and array rows as `subquestions`; scalar kinds, equations
+#'   and implicit scales (yes/no, gender, five-point, 5/10-point arrays)
+#'   emit none. The columns of `arraytext` and `arraynumeric` are
+#'   subquestions too, on a second scale (`scale_id` 1), after the rows.
 #' * The native `other` option is emitted as `other = "Y"` plus the
 #'   localized attribute `other_replace_text`. Localized attributes MUST
 #'   carry the language code: emitted without one, LimeSurvey silently
@@ -54,6 +63,25 @@
 #'   `group_l10ns.description` (empty when the spec gives none).
 #' * A mandatory or capped ranking also receives `min_answers = 1`,
 #'   overridable through the question's `attributes`.
+#'
+#' @section LimeSurvey version:
+#' The file follows the structure of LimeSurvey 7.15.0, the same as that
+#' of 7.14.0 (DBVersion 724). The items of a
+#' ranking are written as subquestions, where LimeSurvey has stored them
+#' since 7.0.0. LimeSurvey 6 and the versions before it look for them
+#' among the answer options, so a file that holds a ranking is not for
+#' those versions.
+#'
+#' The output of lssdoc 0.3.0 was checked by importing it into
+#' LimeSurvey 7.0.0-beta1. What changed since to follow 7.14.0 (the form
+#' of a ranking, the fields of the `surveys` section) comes from the
+#' source code of that version. It was then checked on LimeSurvey 7.14.0:
+#' a survey with one question of each kind, display conditions and a
+#' quota imported without a warning, and its re-export gave back every
+#' question, answer option, text, attribute and quota as written. A
+#' bilingual survey of the three kinds added in lssdoc 0.4.0 imported as
+#' well. The same survey then went through the same import and export on
+#' LimeSurvey 7.15.0, and the re-export matched the one from 7.14.0.
 #'
 #' @section Languages:
 #' Every language the spec declares is written. The `surveys` row carries
@@ -107,7 +135,7 @@
 #' write_lss(spec, out)
 #' audit_lss(out)
 #' @seealso [lss_spec()], [read_lss()], [audit_lss()],
-#'   [render_questionnaire()].
+#'   [render_documentation()].
 #' @export
 write_lss <- function(spec, file, sid = 100001L, settings = list()) {
   if (!inherits(spec, "lss_spec")) {
@@ -159,13 +187,19 @@ write_lss <- function(spec, file, sid = 100001L, settings = list()) {
 #' translate. `autre` maps to LimeSurvey's native other code `-oth-`.
 #' For `count()`, the checkbox fields of a multiple-choice question are
 #' `code_1.NAOK`, `code_2.NAOK`, ... -- the other option lives in
-#' `code_other` and is not counted.
+#' `code_other` and is not counted. `code[o]` is one of those fields,
+#' `code_o.NAOK`, which holds `Y` when the box is ticked. A `!=` also
+#' selects the respondent who gave no answer, and says so with the
+#' `is_empty()` term the condition designer writes for it.
 #' @keywords internal
 #' @noRd
 translate_relevance <- function(expr, defined) {
   expr <- trimws(expr %||% "")
   if (!nzchar(expr)) return(lss_spec_defaults$relevance)
   ls_code <- function(x) ifelse(tolower(trimws(x)) == "autre", "-oth-", trimws(x))
+  not_equal <- function(field, value) {
+    sprintf('(is_empty(%s) || %s != "%s")', field, field, value)
+  }
 
   m <- regmatches(expr, regexec(
     "^count\\(([A-Za-z][A-Za-z0-9]*)\\)\\s*(>=|>|==|<=|<)\\s*([0-9]+)$", expr))[[1]]
@@ -182,6 +216,18 @@ translate_relevance <- function(expr, defined) {
                              collapse = " or "), ")"))
   }
   m <- regmatches(expr, regexec(
+    "^([A-Za-z][A-Za-z0-9]*)\\[([A-Za-z0-9]+)\\]\\s*(!=|=)\\s*Y$", expr))[[1]]
+  if (length(m) == 4L) {
+    field <- paste0(m[2], "_", m[3], ".NAOK")
+    if (identical(m[4], "=")) return(sprintf('%s == "Y"', field))
+    return(not_equal(field, "Y"))
+  }
+  m <- regmatches(expr, regexec(
+    "^([A-Za-z][A-Za-z0-9]*)\\s*!=\\s*([A-Za-z0-9-]+)$", expr))[[1]]
+  if (length(m) == 3L) {
+    return(not_equal(paste0(m[2], ".NAOK"), ls_code(m[3])))
+  }
+  m <- regmatches(expr, regexec(
     "^([A-Za-z][A-Za-z0-9]*)\\s*=\\s*([A-Za-z0-9-]+)$", expr))[[1]]
   if (length(m) != 3L) {
     lssdoc_abort(
@@ -196,10 +242,11 @@ translate_relevance <- function(expr, defined) {
 
 # How a real LimeSurvey export stores several languages
 # -----------------------------------------------------
-# Established table by table on `inst/extdata/demo_survey.lss`, a genuine
-# LimeSurvey 6 (DBVersion 700) export of a four-language survey (base `fr`,
-# additional `en`, `de`, `es`). The emitter below mirrors these facts; where
-# it deliberately departs, the reason is given.
+# Established table by table on a genuine LimeSurvey 7.0.0-beta1
+# (DBVersion 700) export of a four-language survey (base `fr`, additional
+# `en`, `de`, `es`), from which `inst/extdata/demo_survey.lss` derives. The
+# emitter below mirrors these facts; where it deliberately departs, the
+# reason is given.
 #
 # * `<languages>`: one `<language>` child per language, NO CDATA. The real
 #   export lists the ADDITIONAL languages first and the base language LAST
@@ -364,7 +411,7 @@ lss_emitter <- function(spec, sid, settings) {
         mandatory = if (isTRUE(q$mandatory)) "Y" else "N",
         question_order = qi, scale_id = 0L, same_default = 0L,
         relevance = translate_relevance(q$relevance, defined),
-        modulename = "", encrypted = "N",
+        modulename = "", encrypted = if (isTRUE(q$encrypted)) "Y" else "N",
         question_theme_name = map$theme, same_script = 0L)
       for (lg in languages) {
         st$question_l10ns[[length(st$question_l10ns) + 1L]] <- list(
@@ -392,14 +439,20 @@ lss_emitter <- function(spec, sid, settings) {
           }
         }
       }
-      add_subquestions <- function(items) {
+      # `scale` is the subquestion scale: 0 for the rows (and every list
+      # emitted as subquestions), 1 for the columns of an array of texts or
+      # of numbers. Each scale is numbered from 1, as `question_order`
+      # orders the subquestions within their scale.
+      add_subquestions <- function(items, scale = 0L) {
         for (k in seq_along(items)) {
           it <- items[[k]]
           st$qid <- st$qid + 1L
+          # `encrypted` stays "N", as LimeSurvey writes it: every response
+          # column of a question takes the flag of the question itself
           st$subquestions[[length(st$subquestions) + 1L]] <- list(
             qid = st$qid, parent_qid = parent, sid = sid, gid = st$gid,
             type = map$type, title = it$code, preg = "", other = "N",
-            mandatory = "N", question_order = k, scale_id = 0L,
+            mandatory = "N", question_order = k, scale_id = scale,
             same_default = 0L, relevance = "1", modulename = "",
             encrypted = "N", question_theme_name = "", same_script = 0L)
           for (lg in languages) {
@@ -415,9 +468,14 @@ lss_emitter <- function(spec, sid, settings) {
       }
 
       # subquestions before answers: the array branch emitted rows then
-      # columns, and that order fixes every qid / aid / lid in the file
+      # columns, and that order fixes every qid / aid / lid in the file; the
+      # subquestions of scale 0 come before those of scale 1, as LimeSurvey
+      # exports them
       pick <- function(field) if (identical(field, "options")) opts else q[[field]]
       if (!is.na(map$subquestions_from)) add_subquestions(pick(map$subquestions_from))
+      if (!is.na(map$subquestions_scale1_from)) {
+        add_subquestions(pick(map$subquestions_scale1_from), scale = 1L)
+      }
       if (!is.na(map$answers_from)) add_answers(pick(map$answers_from))
 
       attr_add <- function(name, value, language = "") {
@@ -633,9 +691,11 @@ lss_emitter <- function(spec, sid, settings) {
 
   list(doc = doc,
        n_groups = length(st$groups),
+       # the questions asked, as print.lss_spec() and the documents count
+       # them: no text display, no equation
        n_questions = sum(vapply(
          st$questions,
-         function(q) q$type %in% lss_kinds$type[lss_kinds$collects_response],
+         function(q) q$type %in% lss_kinds$type[lss_kinds$asked],
          logical(1))))
 }
 

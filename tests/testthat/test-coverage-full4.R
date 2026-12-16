@@ -52,7 +52,7 @@ test_that("cover fallback branches fire for empty titles and null-valued metadat
   skip_if_not_installed("officer")
   skip_if_not_installed("flextable")
 
-  lss <- demo_lss()
+  lss <- small_lss(c("en", "fr"))
 
   # Drop every survey_language_settings row. lss_header_titles() then
   # yields empty titles, so the cover title loop hits the
@@ -62,15 +62,13 @@ test_that("cover fallback branches fire for empty titles and null-valued metadat
   lss$survey_language_settings <-
     lss$survey_language_settings[0, , drop = FALSE]
 
-  # Present-but-NA survey flags: the admin pull_survey("active") and the
-  # privacy pull_survey("anonymized") both take their is.na() early
-  # returns (lines 137 and 165).
-  lss$surveys$active     <- NA_character_
+  # A present-but-NA survey flag: the privacy pull_survey("anonymized")
+  # takes its is.na() early return.
   lss$surveys$anonymized <- NA_character_
 
   out <- tempfile(fileext = ".docx")
   expect_no_error(
-    render_questionnaire(
+    render_documentation(
       lss, out,
       languages             = c("en", "fr"),
       show_admin_settings   = TRUE,
@@ -92,7 +90,7 @@ test_that("cover admin block returns empty for an NA language-settings value", {
   skip_if_not_installed("officer")
   skip_if_not_installed("flextable")
 
-  lss <- demo_lss()
+  lss <- small_lss(c("en", "fr"))
 
   # Keep the primary-language row so ls_primary is non-empty (line 129's
   # guard is skipped), but blank the alias to NA so
@@ -102,7 +100,7 @@ test_that("cover admin block returns empty for an NA language-settings value", {
 
   out <- tempfile(fileext = ".docx")
   expect_no_error(
-    render_questionnaire(
+    render_documentation(
       lss, out,
       languages           = c("en", "fr"),
       show_admin_settings = TRUE
@@ -186,9 +184,9 @@ test_that("lss_render_consent handles an absent notice column and an empty label
   th <- lss_render_theme(); th$chrome <- lss_chrome_strings("en")
   ls <- lss$survey_language_settings
   # Drop the notice column so getf("surveyls_policy_notice", ...) takes its
-  # field-absent branch (line 263) when has() probes it. Blank the French
-  # label so the label cell function takes its empty-label branch (line 301),
-  # while English keeps a label so the consent section still renders.
+  # field-absent branch when has() probes it. Blank the French label so
+  # the cell of that language takes the branch of a language without a
+  # label, while English keeps its own.
   ls$surveyls_policy_notice <- NULL
   ls$surveyls_policy_notice_label[ls$surveyls_language == "fr"] <- ""
   lss$survey_language_settings <- ls
@@ -214,13 +212,9 @@ ri_state <- function(show_heading = FALSE) {
   st$show_raw_filter <- FALSE
   st
 }
-ri_audit <- function(code, severity = "error") {
-  list(by_code = stats::setNames(
-    list(data.frame(severity = severity, stringsAsFactors = FALSE)), code))
-}
 RI_L <- c("en", "fr")
 
-test_that("ranking item shows the audit marker and a Help row (render_item 292, 327-331)", {
+test_that("ranking item shows its heading and a Help row (render_item 292, 327-331)", {
   skip_if_not_installed("officer"); skip_if_not_installed("flextable")
   th <- ri_theme()
   q <- list(
@@ -230,26 +224,30 @@ test_that("ranking item shows the audit marker and a Help row (render_item 292, 
       en = list(question = "Rank these devices", help = "Drag to order"),
       fr = list(question = "Classez ces appareils", help = "Glissez pour ordonner")
     ),
-    answers = list(
-      list(aid = "501", code = "phone", scale_id = "0", sortorder = "0",
-           labels = list(en = "Phone", fr = "Telephone")),
-      list(aid = "502", code = "tablet", scale_id = "0", sortorder = "1",
-           labels = list(en = "Tablet", fr = "Tablette"))
+    answers = NULL, scales = NULL,
+    subquestions = list(
+      list(qid = "-501", code = "phone", scale_id = "0", relevance = "1",
+           texts = list(en = list(question = "Phone", help = ""),
+                        fr = list(question = "Telephone", help = ""))),
+      list(qid = "-502", code = "tablet", scale_id = "0", relevance = "1",
+           texts = list(en = list(question = "Tablet", help = ""),
+                        fr = list(question = "Tablette", help = "")))
     ),
-    scales = NULL, subquestions = NULL, attributes = NULL
+    attributes = NULL
   )
   st <- ri_state(show_heading = TRUE)
   doc <- officer::read_docx()
   expect_no_error(
     doc <- lss_render_ranking_item(
       doc, q, RI_L, th, show_help = TRUE, show_attrs = character(0),
-      audit_idx = ri_audit("devicerank", "error"), state = st)
+      state = st)
   )
   expect_s3_class(doc, "rdocx")
-  expect_identical(st$item_no, 1L)
+  # One card, its two position variables registered in the index.
+  expect_length(st$index_entries, 2L)
 })
 
-test_that("multiple-choice item shows the audit marker on its heading (render_item 401)", {
+test_that("multiple-choice item shows its heading (render_item 401)", {
   skip_if_not_installed("officer"); skip_if_not_installed("flextable")
   th <- ri_theme()
   q <- list(
@@ -278,12 +276,12 @@ test_that("multiple-choice item shows the audit marker on its heading (render_it
   expect_no_error(
     doc <- lss_render_multiple_choice(
       doc, q, RI_L, th, show_help = FALSE, show_attrs = character(0),
-      audit_idx = ri_audit("supportsources", "warning"), state = st)
+      state = st)
   )
   expect_s3_class(doc, "rdocx")
 })
 
-test_that("subquestion item shows the audit marker on its heading (render_item 680)", {
+test_that("subquestion item shows its heading (render_item 680)", {
   skip_if_not_installed("officer"); skip_if_not_installed("flextable")
   th <- ri_theme()
   q <- list(
@@ -309,8 +307,7 @@ test_that("subquestion item shows the audit marker on its heading (render_item 6
   expect_no_error(
     doc <- lss_render_subq_item(
       doc, q, sq, RI_L, th, item_code = item_code, show_help = FALSE,
-      show_attrs = character(0), audit_idx = ri_audit(item_code, "note"),
-      state = st)
+      show_attrs = character(0), state = st)
   )
   expect_s3_class(doc, "rdocx")
 })
@@ -346,7 +343,7 @@ test_that("subquestion facet falls back to the facet alone when the row label is
   expect_no_error(
     doc <- lss_render_subq_item(
       doc, q, sq, RI_L, th, item_code = "arr1[SQ1_COL1]", show_help = FALSE,
-      show_attrs = character(0), audit_idx = NULL, state = st, column = csq)
+      show_attrs = character(0), state = st, column = csq)
   )
   expect_s3_class(doc, "rdocx")
 })
@@ -379,7 +376,7 @@ test_that("subquestion item emits the exclusive row when the parent names it (re
   expect_no_error(
     doc <- lss_render_subq_item(
       doc, q, sq, RI_L, th, item_code = "arr1[SQ1]", show_help = FALSE,
-      show_attrs = character(0), audit_idx = NULL, state = st)
+      show_attrs = character(0), state = st)
   )
   expect_s3_class(doc, "rdocx")
 })
@@ -413,12 +410,12 @@ test_that("compound array with an NA subquestion scale_id hits the '0' fallback 
   expect_no_error(
     doc <- lss_render_compound_question(
       doc, q, RI_L, th, show_help = FALSE, show_attrs = character(0),
-      show_technical_attrs = FALSE, audit_idx = NULL, info = info, state = st)
+      info = info, state = st)
   )
   expect_s3_class(doc, "rdocx")
 })
 
-test_that("Other item prompt falls back to 'Other:' when no other_replace_text row exists (render_item 540)", {
+test_that("Other item prompt falls back to the default prompt when no other_replace_text row exists (render_item 540)", {
   skip_if_not_installed("officer"); skip_if_not_installed("flextable")
   th <- ri_theme()
   q <- list(code = "natx", type = "L", relevance = "1",
@@ -428,7 +425,7 @@ test_that("Other item prompt falls back to 'Other:' when no other_replace_text r
   st <- ri_state()
   doc <- officer::read_docx()
   expect_no_error(
-    doc <- lss_render_other_item(doc, q, RI_L, th, audit_idx = NULL, state = st)
+    doc <- lss_render_other_item(doc, q, RI_L, th, state = st)
   )
   expect_s3_class(doc, "rdocx")
 })
@@ -445,7 +442,7 @@ test_that("Other item prompt uses a per-language value then the generic fallback
   st <- ri_state()
   doc <- officer::read_docx()
   expect_no_error(
-    doc <- lss_render_other_item(doc, q, RI_L, th, audit_idx = NULL, state = st)
+    doc <- lss_render_other_item(doc, q, RI_L, th, state = st)
   )
   expect_s3_class(doc, "rdocx")
 })

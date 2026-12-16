@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <document>
  <LimeSurveyDocType>Survey</LimeSurveyDocType>
- <DBVersion>700</DBVersion>
+ <DBVersion>724</DBVersion>
  <languages>
   <language>en</language>
   <language>fr</language>

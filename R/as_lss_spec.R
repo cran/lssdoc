@@ -111,9 +111,13 @@ conv_plain <- function(st, x, label) {
 #' language is blank, which is the truth about the file and never a silent
 #' loss; the callers that require the field (survey and group titles, question
 #' and item wordings) turn that `NULL` into a refusal naming the field.
+#'
+#' `plain = FALSE` keeps every value as stored, markup included: the text of
+#' an equation is an expression LimeSurvey evaluates, where `a<b` is a
+#' comparison and not a tag, so it is never flattened.
 #' @keywords internal
 #' @noRd
-conv_finish <- function(st, raw, langs, label) {
+conv_finish <- function(st, raw, langs, label, plain = TRUE) {
   blank <- function(v) is.na(v) || !nzchar(trimws(v))
   if (blank(raw[[1L]])) {
     source <- which(!vapply(raw, blank, logical(1)))
@@ -135,7 +139,9 @@ conv_finish <- function(st, raw, langs, label) {
     st$filled <- unique(c(
       st$filled, paste0(label, " [", paste(filled, collapse = ", "), "]")))
   }
-  out <- lapply(seq_along(langs), function(k) conv_plain(st, raw[[k]], label))
+  out <- lapply(seq_along(langs), function(k) {
+    if (isTRUE(plain)) conv_plain(st, raw[[k]], label) else as.character(raw[[k]])
+  })
   names(out) <- langs
   out
 }
@@ -209,21 +215,66 @@ conv_flat <- function(x) {
 
 #' Translate an ExpressionScript equation back into the spec mini-language
 #'
-#' The exact inverse of `translate_relevance()`, and nothing more: the three
-#' forms `write_lss()` emits, plus the same forms written without `.NAOK` and
-#' with different spacing, which is what a LimeSurvey re-export gives back.
-#' Any other equation -- a hand-written condition, an unquoted comparison, a
-#' conjunction -- is NOT translated: the spec has no syntax for it, and
-#' guessing would author a filter that differs from the one respondents met.
+#' Two readings, in this order: the exact inverse of `translate_relevance()`
+#' (`conv_relevance_emitted()`), so that the five forms `write_lss()` emits
+#' come back as they went out, then the spellings of LimeSurvey's condition
+#' designer that select the same respondents as one of those forms
+#' (`conv_relevance_designer()`). Any other equation -- a condition on two
+#' questions, a comparison by order (`<`, `>=`), a function -- is NOT
+#' translated: the spec has no syntax for it, and guessing would author a
+#' filter that differs from the one respondents met.
 #'
 #' @return A length-one character (the spec condition), `NULL` for the
 #'   always-true equation, or `NA_character_` when the equation is foreign.
 #' @keywords internal
 #' @noRd
 conv_relevance <- function(eq) {
+  out <- conv_relevance_emitted(eq)
+  if (length(out) == 1L && is.na(out)) {
+    canon <- conv_relevance_designer(eq)
+    if (!is.na(canon)) out <- conv_relevance_emitted(canon)
+  }
+  out
+}
+
+#' The exact inverse of `translate_relevance()`
+#'
+#' The five forms `write_lss()` emits, plus the same forms written without
+#' `.NAOK` and with different spacing, which is what a LimeSurvey re-export
+#' gives back, and nothing more. A `!=` keeps its `.NAOK`, which it needs
+#' to select a question left unanswered (see `conv_relevance_designer()`).
+#' A value is a code: letters, digits and the hyphens of `-oth-`, so that
+#' a value holding a comma cannot turn into two codes of an `in` list. The
+#' field of a box, `Q_o`, splits at its underscore: neither a question
+#' code nor an option code holds one.
+#'
+#' @return As `conv_relevance()`.
+#' @keywords internal
+#' @noRd
+conv_relevance_emitted <- function(eq) {
   eq <- trimws(as.character(eq %||% ""))
   if (!nzchar(eq) || identical(eq, "1")) return(NULL)
   spec_code <- function(x) ifelse(x == "-oth-", "autre", x)
+
+  # (is_empty(Q.NAOK) || Q.NAOK != "1")      ->  Q != 1
+  # (is_empty(Q_o.NAOK) || Q_o.NAOK != "Y")  ->  Q[o] != Y
+  field <- "([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)?)\\.NAOK"
+  m <- regmatches(eq, regexec(paste0(
+    "^\\(\\s*is_empty\\s*\\(\\s*", field, "\\s*\\)\\s*\\|\\|\\s*", field,
+    "\\s*!=\\s*\"([A-Za-z0-9-]+)\"\\s*\\)$"), eq, perl = TRUE))[[1L]]
+  if (length(m) == 4L) {
+    if (!identical(m[2L], m[3L])) return(NA_character_)
+    box <- strsplit(m[2L], "_", fixed = TRUE)[[1L]]
+    if (length(box) == 1L) return(sprintf("%s != %s", m[2L], spec_code(m[4L])))
+    if (!identical(m[4L], "Y")) return(NA_character_)
+    return(sprintf("%s[%s] != Y", box[[1L]], box[[2L]]))
+  }
+
+  # Q_o.NAOK == "Y"  ->  Q[o] = Y
+  m <- regmatches(eq, regexec(
+    "^([A-Za-z][A-Za-z0-9]*)_([A-Za-z0-9]+)(\\.NAOK)?\\s*==\\s*\"Y\"$",
+    eq))[[1L]]
+  if (length(m) == 4L) return(sprintf("%s[%s] = Y", m[2L], m[3L]))
 
   # count(Q_1.NAOK, Q_2.NAOK, ...) >= n
   m <- regmatches(eq, regexec(
@@ -242,7 +293,8 @@ conv_relevance <- function(eq) {
   # (Q.NAOK == "1" or Q.NAOK == "-oth-")  ->  Q in [1, autre]
   eq_one <- function(x) {
     p <- regmatches(x, regexec(
-      "^([A-Za-z][A-Za-z0-9]*)(\\.NAOK)?\\s*==\\s*\"([^\"]*)\"$", x))[[1L]]
+      "^([A-Za-z][A-Za-z0-9]*)(\\.NAOK)?\\s*==\\s*\"([A-Za-z0-9-]+)\"$",
+      x))[[1L]]
     if (length(p) == 4L) c(p[2L], p[4L]) else NULL
   }
   m <- regmatches(eq, regexec("^\\(\\s*(.*\\S)\\s*\\)$", eq))[[1L]]
@@ -262,6 +314,255 @@ conv_relevance <- function(eq) {
   NA_character_
 }
 
+#' Rewrite a condition of LimeSurvey's condition designer as `write_lss()`
+#' writes it
+#'
+#' The condition designer stores its rows in the `conditions` table and
+#' compiles them into the relevance equation of the question
+#' (`LimeExpressionManager::ConvertConditionsToRelevance()`,
+#' `application/helpers/expressions/em_manager_helper.php`, l. 998-1196,
+#' in LimeSurvey 7.14.0):
+#' * the field of a single-valued question is its code with `.NAOK`
+#'   (l. 1091-1096); the field of one box of a multiple choice, which the
+#'   designer offers as a "Single checkbox" with the values `Y`
+#'   ("Checked") and `""` ("Not checked")
+#'   (`application/models/services/SurveyCondition.php`, l. 927-936), is
+#'   the name of the box with `.NAOK`, `Q_o.NAOK` (l. 1067-1075);
+#' * a value that reads as a number is written bare, any other between
+#'   double quotes (l. 1116-1118);
+#' * an equality with a bare value is guarded,
+#'   `(!is_empty(Q.NAOK) && (Q.NAOK == 1))`, one with a quoted value is
+#'   not, `Q.NAOK == "A1"` (l. 1136-1142 and 1157-1158); an empty value
+#'   gives `is_empty(Q.NAOK)` (l. 1124-1129), and on a question of type
+#'   `L`, `O`, `G`, `Y` or `5`, which has a "No answer" option,
+#'   `is_noanswer(Q.NAOK, Q.sgqa)` (l. 1124-1127; earlier releases wrote
+#'   `is_empty(Q.NAOK)` there too);
+#' * an inequality with a bare value is guarded the other way,
+#'   `(is_empty(Q.NAOK) || (Q.NAOK != 1))` (l. 1144-1146), one with a
+#'   quoted value is not, `Q.NAOK != "A1"` (l. 1157-1158); an empty value
+#'   gives `!is_empty(Q.NAOK)` (l. 1130-1131);
+#' * the conditions on one question are joined by `or` (l. 1053, 1177),
+#'   the questions of a scenario by `and` (l. 1045, 1180), the scenarios
+#'   by `or` (l. 1028, 1182), each list in parentheses, the conditions in
+#'   the order of their value (`getConditionsForEM()`, l. 9043-9048).
+#'
+#' One condition thus reads `(((!is_empty(Q1.NAOK) && (Q1.NAOK == 1))))`,
+#' two on the same question `(((!is_empty(Q1.NAOK) && (Q1.NAOK == 1)) or
+#' (!is_empty(Q1.NAOK) && (Q1.NAOK == 2))))`, a ticked box
+#' `((Q2_1.NAOK == "Y"))`.
+#'
+#' Read, because they select the same respondents as a spec condition:
+#' * an equality `Q == v`, with or without `.NAOK`, its value a code
+#'   between double or single quotes, or bare as the designer writes a
+#'   whole number (`0`, or digits without a leading zero). The Expression
+#'   Manager compares with PHP's `==`, both sides as strings when one is
+#'   quoted (`application/helpers/expressions/em_core_helper.php`,
+#'   l. 412-422 and 434-436), and PHP compares two numeric strings as
+#'   numbers. The page hands `==` to JavaScript as it is
+#'   (`GetJavaScriptEquivalentOfExpression()`, l. 1394-1396), where
+#'   `LEMval()` turns a numeric answer without a leading zero into a
+#'   number (em_javascript.js, under assets/packages/expressions/,
+#'   l. 1340-1353). A question holding two codes of one value (`1` and
+#'   `01`) aside, a quoted and a bare value select the same answers;
+#' * the guard `!is_empty(Q)` joined by `and` to equalities on the same
+#'   question, which is dropped: `is_empty()` holds for an empty answer
+#'   only (em_core_helper.php, l. 3484-3490; em_javascript.js,
+#'   l. 930-936), and no equality with a non-empty value holds for one,
+#'   except a bare `0` in JavaScript, where `LEMval()` gives `''` for an
+#'   unanswered question (em_javascript.js, l. 1193-1196) and `'' == 0`
+#'   holds. A bare `0` is therefore read only behind its guard;
+#' * equalities on one question joined by `or`, which give `Q in [...]`
+#'   in their order, a repeated value once;
+#' * an inequality `Q.NAOK != v`, its value as in an equality, alone or
+#'   joined by `or` to the guard `is_empty(Q.NAOK)`, which is dropped. An
+#'   unanswered question reads as `''` (em_javascript.js, l. 1193-1196),
+#'   and so does, with `.NAOK`, a question its own filter hides
+#'   (em_manager_helper.php, l. 9611-9617 and 9824-9826; em_javascript.js,
+#'   l. 1028-1032): `''` differs from every code, `Q != v` holds for it as
+#'   the spec's `!=` does, except a bare `0` in JavaScript, where
+#'   `'' != 0` is false. A bare `0` is therefore read only behind its
+#'   guard. Every name of an inequality needs its `.NAOK`: without it, a
+#'   hidden question makes the whole equation false
+#'   (`ProcessBooleanExpression()`, em_core_helper.php, l. 2001-2010; in
+#'   the page, `LEManyNA()`, l. 1413-1434, and em_javascript.js,
+#'   l. 1463-1485), where the spec's `!=` shows the question;
+#' * the field of one box `Q_o`, in an equality or an inequality with the
+#'   value `Y`: `conv_relevance_emitted()` reads it as `Q[o] = Y` or
+#'   `Q[o] != Y`. The field splits at its underscore: LimeSurvey 7.14.0
+#'   allows none in a question code nor in a subquestion code
+#'   (`application/models/Question.php`, l. 289-295 and 331-337);
+#' * the guard of one box alone, with `.NAOK`: the designer's "Not
+#'   checked", the value `""` of a "Single checkbox" (SurveyCondition.php,
+#'   l. 927-936), gives `is_empty(Q_o.NAOK)` with `==` and
+#'   `!is_empty(Q_o.NAOK)` with `!=` (em_manager_helper.php,
+#'   l. 1123-1131). A box holds `Y` or nothing, so the two read as
+#'   `Q[o] != Y` and `Q[o] = Y`. On a question code, a guard alone stays
+#'   refused: it asks whether the question was answered, which the spec
+#'   cannot say;
+#' * parentheses, nested or not, around any of these and around the
+#'   `count()` form, and the operators `and` / `&&` and `or` / `||` in any
+#'   case (em_core_helper.php, l. 141 and 197), `and` binding tighter than
+#'   `or` (l. 917-976).
+#'
+#' Anything else is refused: a condition naming two questions or two
+#' boxes, a comparison by order, another function, a guard on another
+#' question, a guard alone on a question code or without `.NAOK`, an
+#' empty value, a value that is not a code, a bare `0` without its guard,
+#' two values or a guard `!is_empty()` with a `!=`, a `!=` or its
+#' `is_empty()` without `.NAOK`. So is the box of the designer's "Group
+#' of checkboxes" (SurveyCondition.php, l. 917-920 and 929), which is
+#' written with the SGQA name of the box (l. 1065-1075).
+#'
+#' @return The equation in the form `conv_relevance_emitted()` reads, or
+#'   `NA_character_`.
+#' @keywords internal
+#' @noRd
+conv_relevance_designer <- function(eq) {
+  eq <- trimws(as.character(eq %||% ""))
+  if (length(eq) != 1L || is.na(eq) || !nzchar(eq)) return(NA_character_)
+
+  # ---- tokens: anything outside these makes the equation foreign ----
+  # A name is a question code or the field of one box, `Q_o`, its `.NAOK`
+  # captured apart; a value is a code, quoted, or a bare whole number.
+  name <- paste0("([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)?)(\\.NAOK)?",
+                 "(?![A-Za-z0-9_.:])")
+  value <- paste0("(?:\"([A-Za-z0-9-]+)\"|'([A-Za-z0-9-]+)'|",
+                  "(0|[1-9][0-9]*)(?![A-Za-z0-9_.]))")
+  pats <- c(
+    open = "^\\(",
+    close = "^\\)",
+    and = "^(?i:&&|and\\b)",
+    or = "^(?i:\\|\\||or\\b)",
+    guard = paste0("^!\\s*is_empty\\s*\\(\\s*", name, "\\s*\\)"),
+    empty = paste0("^is_empty\\s*\\(\\s*", name, "\\s*\\)"),
+    count = paste0("^count\\s*\\(([^()]+)\\)\\s*(>=|>|==|<=|<)\\s*",
+                   "([0-9]+)(?![0-9.])"),
+    eq = paste0("^", name, "\\s*==\\s*", value),
+    ne = paste0("^", name, "\\s*!=\\s*", value)
+  )
+  toks <- list()
+  rest <- eq
+  repeat {
+    rest <- sub("^\\s+", "", rest, perl = TRUE)
+    if (!nzchar(rest)) break
+    tok <- NULL
+    for (type in names(pats)) {
+      m <- regmatches(rest, regexec(pats[[type]], rest, perl = TRUE))[[1L]]
+      if (length(m)) {
+        tok <- list(type = type, m = m)
+        break
+      }
+    }
+    if (is.null(tok)) return(NA_character_)
+    toks[[length(toks) + 1L]] <- tok
+    rest <- substring(rest, nchar(tok$m[[1L]]) + 1L)
+  }
+
+  # ---- the tree: or := and (or and)*; and := unit (and unit)*;
+  # unit := ( or ) | a comparison, a guard or a count() form ----
+  pos <- 1L
+  next_is <- function(type) {
+    pos <= length(toks) && identical(toks[[pos]]$type, type)
+  }
+  parse <- function(level) {
+    if (identical(level, "unit")) {
+      if (pos > length(toks)) return(NULL)
+      tok <- toks[[pos]]
+      pos <<- pos + 1L
+      if (tok$type %in% c("eq", "ne", "guard", "empty", "count")) return(tok)
+      if (!identical(tok$type, "open")) return(NULL)
+      node <- parse("or")
+      if (is.null(node) || !next_is("close")) return(NULL)
+      pos <<- pos + 1L
+      return(node)
+    }
+    below <- if (identical(level, "or")) "and" else "unit"
+    kids <- list(parse(below))
+    while (!is.null(kids[[length(kids)]]) && next_is(level)) {
+      pos <<- pos + 1L
+      kids[[length(kids) + 1L]] <- parse(below)
+    }
+    if (any(vapply(kids, is.null, logical(1)))) return(NULL)
+    if (length(kids) == 1L) kids[[1L]] else list(type = level, kids = kids)
+  }
+  tree <- parse("or")
+  if (is.null(tree) || pos <= length(toks)) return(NA_character_)
+
+  # a count() form stands alone, in as many parentheses as it likes
+  if (identical(tree$type, "count")) {
+    m <- tree$m
+    return(sprintf("count(%s) %s %s", trimws(m[[2L]]), m[[3L]], m[[4L]]))
+  }
+
+  # What a node selects, on the one name `var`: `op` "eq" (one of the codes
+  # `values`) or "ne" (any answer but the code `values`, or none), or a
+  # guard, "set" (`!is_empty()`) or "unset" (`is_empty()`). `bare0`: a bare
+  # 0 stands outside its guard; `naok`: every name of the node has `.NAOK`.
+  # NULL for anything else.
+  set_of <- function(node) {
+    m <- node$m
+    if (node$type %in% c("eq", "ne")) {
+      return(list(var = m[[2L]], op = node$type,
+                  values = m[4:6][nzchar(m[4:6])][[1L]],
+                  bare0 = identical(m[[6L]], "0"), naok = nzchar(m[[3L]])))
+    }
+    if (node$type %in% c("guard", "empty")) {
+      op <- if (identical(node$type, "guard")) "set" else "unset"
+      return(list(var = m[[2L]], op = op, naok = nzchar(m[[3L]])))
+    }
+    if (!node$type %in% c("and", "or")) return(NULL)
+    kids <- lapply(node$kids, set_of)
+    if (any(vapply(kids, is.null, logical(1)))) return(NULL)
+    var <- unique(vapply(kids, `[[`, character(1), "var"))
+    if (length(var) != 1L) return(NULL)
+    ops <- vapply(kids, `[[`, character(1), "op")
+    naok <- all(vapply(kids, `[[`, logical(1), "naok"))
+    any_bare0 <- function(k) any(vapply(k, `[[`, logical(1), "bare0"))
+    if (identical(node$type, "or")) {
+      if (all(ops == "eq")) {
+        return(list(var = var, op = "eq",
+                    values = unlist(lapply(kids, `[[`, "values")),
+                    bare0 = any_bare0(kids), naok = naok))
+      }
+      # one `!=`, repeated or not, and the `is_empty()` it already selects
+      ne <- kids[ops == "ne"]
+      if (!length(ne) || !all(ops %in% c("ne", "unset"))) return(NULL)
+      value <- unique(unlist(lapply(ne, `[[`, "values")))
+      if (length(value) != 1L) return(NULL)
+      return(list(var = var, op = "ne", values = value,
+                  bare0 = !any(ops == "unset") && any_bare0(ne), naok = naok))
+    }
+    # `and`: equalities behind `!is_empty()` guards
+    if (sum(ops != "set") != 1L) return(NULL)
+    out <- kids[ops != "set"][[1L]]
+    if (!identical(out$op, "eq")) return(NULL)
+    if (any(ops == "set")) out$bare0 <- FALSE
+    out$naok <- naok
+    out
+  }
+  s <- set_of(tree)
+  if (is.null(s)) return(NA_character_)
+  # The guard of one box alone is the designer's "Not checked", with == or
+  # with != (SurveyCondition.php, l. 927-936; em_manager_helper.php,
+  # l. 1123-1131). A box holds Y or nothing: `is_empty()` is "not ticked",
+  # `!is_empty()` "ticked". On a question code it stays refused, and
+  # without .NAOK a hidden question would make `is_empty()` false.
+  if (s$op %in% c("set", "unset")) {
+    if (!grepl("_", s$var, fixed = TRUE) || !s$naok) return(NA_character_)
+    s <- list(var = s$var, op = if (identical(s$op, "set")) "eq" else "ne",
+              values = "Y", bare0 = FALSE, naok = TRUE)
+  }
+  if (!s$op %in% c("eq", "ne") || s$bare0) return(NA_character_)
+  if (identical(s$op, "ne")) {
+    if (!s$naok) return(NA_character_)
+    field <- paste0(s$var, ".NAOK")
+    return(sprintf("(is_empty(%s) || %s != \"%s\")", field, field, s$values))
+  }
+  terms <- sprintf("%s.NAOK == \"%s\"", s$var, unique(s$values))
+  if (length(terms) == 1L) return(terms)
+  paste0("(", paste(terms, collapse = " or "), ")")
+}
+
 # ---- the structural columns the spec model does not carry --------------------
 
 # Every column `write_lss()` re-emits as a CONSTANT, with the value it emits,
@@ -272,10 +573,16 @@ conv_relevance <- function(eq) {
 #
 # Keep this list in step with `write_lss()`: adding a constant to the emitter
 # without adding it here re-opens a silent-loss path.
+#
+# `encrypted` is a spec field on a question (`conv_question()` reads it), and
+# a constant on a subquestion: LimeSurvey gives every response column of a
+# question the flag of the question and never reads the one of a subquestion
+# (`createFieldMap()`, application/helpers/common_helper.php, l. 1845-2299,
+# in LimeSurvey 7.14.0).
 lss_structural_constants <- list(
   groups = list(grelevance = "1", randomization_group = ""),
-  questions = list(preg = "", encrypted = "N", same_default = "0",
-                   modulename = "", same_script = "0"),
+  questions = list(preg = "", same_default = "0", modulename = "",
+                   same_script = "0"),
   subquestions = list(relevance = "1", preg = "", encrypted = "N",
                       same_default = "0", modulename = "", same_script = "0"),
   question_l10ns = list(script = ""),
@@ -286,14 +593,16 @@ lss_structural_constants <- list(
 
 # Of those columns, the ones that change what a RESPONDENT meets -- a group
 # shown on an equation or in random order, a subquestion filtered by an array
-# filter, a validation regex, per-question JavaScript, encrypted storage. A
-# specification that quietly dropped one of them would author a different
-# questionnaire, so they are refused exactly as a foreign question-level
-# equation is. The rest (assessment values, an autoloaded URL, `same_default`,
-# `modulename`, `same_script`, a quota URL description) change nothing a
-# respondent sees and are noted.
+# filter, a validation regex, per-question JavaScript. A specification that
+# quietly dropped one of them would author a different questionnaire, so they
+# are refused exactly as a foreign question-level equation is. The rest
+# (assessment values, an autoloaded URL, `same_default`, `modulename`,
+# `same_script`, a quota URL description, the `encrypted` flag of a
+# subquestion, which LimeSurvey never reads) change nothing a respondent sees
+# and are noted. `same_default` alone changes nothing; the default values it
+# governs are reported apart (`conv_default_values()`).
 lss_structural_refusals <- c("grelevance", "randomization_group", "relevance",
-                             "preg", "script", "encrypted")
+                             "preg", "script")
 
 #' Report the structural columns a conversion cannot carry
 #'
@@ -321,7 +630,8 @@ conv_structural <- function(st, lss) {
     col <- switch(section,
                   groups = "gid", questions = "title", subquestions = "title",
                   question_l10ns = "qid", answers = "qid", quotas = "name",
-                  quota_languagesettings = "quotals_quota_id", NULL)
+                  quota_languagesettings = "quotals_quota_id")
+    # switch() gives NULL for a section without an arm.
     if (is.null(col) || !col %in% names(tbl)) return(paste0("row ", rows))
     value <- as.character(tbl[[col]][rows])
     value <- switch(section,
@@ -364,6 +674,66 @@ conv_structural <- function(st, lss) {
           "; a specification has no field for it")
       }
     }
+  }
+  invisible(NULL)
+}
+
+#' Report the default values a conversion cannot carry
+#'
+#' A specification has no field for a default value and `write_lss()` writes
+#' none. A default LimeSurvey applies fills a field in advance, which changes
+#' what the respondent meets: the questions that hold one are refused, in one
+#' row for the survey. A default it never applies (on a ranking, an array of
+#' numbers, a text display, the "Other" text of a multiple choice, a language
+#' that `same_default` overrides, a question not in the survey) changes
+#' nothing for the respondent and is counted in one note. An empty value is
+#' none.
+#'
+#' Whether LimeSurvey applies a row is the rule of the renderer,
+#' `lss_item_default()`: each row is put to it alone, on a question built
+#' from the tables (type, "Other", `same_default`) and with each subquestion
+#' of the question, so that the conversion and the documentation read one
+#' rule.
+#' @keywords internal
+#' @noRd
+conv_default_values <- function(st, lss, base) {
+  dv <- lss$defaultvalues
+  if (is.null(dv) || !nrow(dv)) return(invisible(NULL))
+  set <- which(!is.na(dv$value) & nzchar(trimws(dv$value)))
+  if (!length(set)) return(invisible(NULL))
+  qs <- lss$questions
+  sqs <- lss$subquestions
+  applied <- vapply(set, function(i) {
+    at <- match(dv$qid[i], qs$qid)
+    if (is.na(at)) return(FALSE)
+    q <- list(type = qs$type[at], other = qs$other[at],
+              same_default = qs$same_default[at],
+              defaults = dv[i, , drop = FALSE])
+    lg <- dv$language[i]
+    items <- lapply(sqs$qid[sqs$parent_qid %in% dv$qid[i]],
+                    function(id) list(qid = id))
+    !is.null(lss_item_default(q, lg, base)) ||
+      !is.null(lss_item_default(q, lg, base, other = TRUE)) ||
+      any(vapply(items, function(s) {
+        !is.null(lss_item_default(q, lg, base, sq = s))
+      }, logical(1)))
+  }, logical(1))
+  if (any(applied)) {
+    owners <- unique(dv$qid[set[applied]])
+    who <- qs$title[qs$qid %in% owners]
+    shown <- paste(utils::head(who, 6L), collapse = ", ")
+    if (length(who) > 6L) {
+      shown <- paste0(shown, " and ", length(who) - 6L, " more")
+    }
+    conv_refuse(
+      st, shown, "defaultvalues",
+      paste0("a specification has no field for a default value and ",
+             "write_lss() writes none, so the fields these questions fill ",
+             "in advance would be empty, changing what the respondent meets"))
+  }
+  if (!all(applied)) {
+    conv_note(st, sum(!applied),
+              " default value(s) LimeSurvey does not apply are dropped; they change nothing for the respondent")
   }
   invisible(NULL)
 }
@@ -448,6 +818,13 @@ lss_convert_spec <- function(lss) {
       class = "lssdoc_bad_lss"
     )
   }
+  # The items of a ranking stored as answer options become subquestions,
+  # where LimeSurvey 7.14.0 stores them and the kind table reads them, and
+  # the answer_order of such a ranking becomes its subquestion_order. A
+  # short text with the map option is not turned into a map question: the
+  # spec carries it as a short text, its attributes pass through, and
+  # LimeSurvey turns it into a map question at import.
+  lss <- lss_ranking_as_subquestions(lss)
   st <- conv_state()
 
   # ---- languages: the base language first, as the spec requires ----
@@ -575,6 +952,7 @@ lss_convert_spec <- function(lss) {
   quotas <- conv_quotas(st, lss, langs, defined, qid_kept)
   conv_outside_model(st, lss, as.character(questions$qid))
   conv_structural(st, lss)
+  conv_default_values(st, lss, langs[[1L]])
 
   spec <- NULL
   if (!is.null(title) && length(out_groups)) {
@@ -641,10 +1019,12 @@ conv_question <- function(st, lss, qrow, langs, q_idx, a_idx, defined, seen) {
   }
 
   # ---- texts ----
+  # the text of an equation is its expression: kept as LimeSurvey stores it
   text <- conv_finish(st, conv_raw_l10n(lss$question_l10ns, q_idx, qid,
                                         "question", langs),
-                      langs, paste0("text of question ", label))
-  if (is.null(text)) {
+                      langs, paste0("text of question ", label),
+                      plain = !identical(kind, "equation"))
+  if (is.null(text) && !conv_equation_set(lss, qid, kind)) {
     return(conv_refuse(st, label, "text",
                        "the question has no wording in the base language"))
   }
@@ -652,8 +1032,24 @@ conv_question <- function(st, lss, qrow, langs, q_idx, a_idx, defined, seen) {
                                         "help", langs),
                       langs, paste0("help of question ", label))
 
+  # "Y" stores the answers encrypted; "N" and a blank cell do not
+  encrypted <- identical(conv_cell(qrow, "encrypted", default = "N"), "Y")
+  if (encrypted && !isTRUE(map$collects_response)) {
+    # the column of a text display stays empty: there is nothing to encrypt,
+    # and the spec refuses the flag there
+    encrypted <- FALSE
+    conv_note(st, "question ", esc(label), ": encrypted storage is dropped; ",
+              "a ", tolower(map$label), " stores no answer")
+  }
+  if (mandatory %in% c("Y", "S") && !isTRUE(map$mandatory_allowed)) {
+    # LimeSurvey never enforces it on an equation, and the spec refuses it
+    mandatory <- "N"
+    conv_note(st, "question ", esc(label), ": mandatory is dropped; ",
+              "LimeSurvey computes an ", tolower(map$label),
+              " and never enforces mandatory on it")
+  }
   q <- list(code = code, kind = kind, text = text, help = help,
-            mandatory = mandatory %in% c("Y", "S"))
+            mandatory = mandatory %in% c("Y", "S"), encrypted = encrypted)
   if (identical(mandatory, "S")) {
     conv_note(st, "question ", esc(label),
               ": soft mandatory read as mandatory (the spec has a single flag)")
@@ -685,7 +1081,7 @@ conv_question <- function(st, lss, qrow, langs, q_idx, a_idx, defined, seen) {
     return(conv_refuse(
       st, label, "relevance",
       paste0("the display condition \"", trimws(equation),
-             "\" is not one of the three conditions the spec can express")))
+             "\" is not one of the five conditions the spec can express")))
   }
   if (!is.null(rel)) {
     ok <- tryCatch({ validate_relevance(code, rel, defined); TRUE },
@@ -694,6 +1090,22 @@ conv_question <- function(st, lss, qrow, langs, q_idx, a_idx, defined, seen) {
     q$relevance <- rel
   }
   q
+}
+
+#' Is this an equation whose `equation` attribute holds its expression?
+#'
+#' LimeSurvey stores the attribute when it is not blank, the text otherwise:
+#' an equation without a text is sound when the attribute is set.
+#' @keywords internal
+#' @noRd
+conv_equation_set <- function(lss, qid, kind) {
+  qa <- lss$question_attributes
+  if (!identical(kind, "equation") || is.null(qa) || !nrow(qa) ||
+      !all(c("qid", "attribute", "value") %in% names(qa))) {
+    return(FALSE)
+  }
+  v <- qa$value[!is.na(qa$qid) & qa$qid == qid & qa$attribute %in% "equation"]
+  any(!is.na(v) & nzchar(trimws(v)))
 }
 
 #' The option / row / column lists of one question
@@ -715,12 +1127,14 @@ conv_items <- function(st, lss, qid, map, langs, q_idx, a_idx, label) {
     rows <- tbl[!is.na(tbl[[key]]) & tbl[[key]] == qid, , drop = FALSE]
     if (nrow(rows)) rows else NULL
   }
-  off_scale <- function(rows) {
+  # an array of texts or of numbers keeps its columns on subquestion scale 1
+  scale1 <- !is.na(map$subquestions_scale1_from)
+  off_scale <- function(rows, kept = 0L) {
     if (is.null(rows) || !"scale_id" %in% names(rows)) return(0L)
     scale <- suppressWarnings(as.integer(rows$scale_id))
-    sum(!is.na(scale) & scale != 0L)
+    sum(!is.na(scale) & !scale %in% kept)
   }
-  stray <- function(section, rows, field) {
+  stray <- function(section, rows, field, kept = 0L) {
     if (is.null(rows)) return(FALSE)
     if (is.na(field)) {
       conv_refuse(
@@ -730,7 +1144,7 @@ conv_items <- function(st, lss, qid, map, langs, q_idx, a_idx, label) {
                "\" does not carry; the question does not have the shape lssdoc emits"))
       return(TRUE)
     }
-    n <- off_scale(rows)
+    n <- off_scale(rows, kept)
     if (n) {
       conv_refuse(
         st, label, section,
@@ -743,7 +1157,8 @@ conv_items <- function(st, lss, qid, map, langs, q_idx, a_idx, label) {
   ans_rows <- mine(lss$answers, "qid")
   sq_rows <- mine(lss$subquestions, "parent_qid")
   lost <- c(stray("answers", ans_rows, map$answers_from),
-            stray("subquestions", sq_rows, map$subquestions_from))
+            stray("subquestions", sq_rows, map$subquestions_from,
+                  kept = if (scale1) 0:1 else 0L))
   if (any(lost)) return(NULL)
 
   answers <- function() {
@@ -760,11 +1175,12 @@ conv_items <- function(st, lss, qid, map, langs, q_idx, a_idx, label) {
                          langs, paste0("answer ", ans$code[[k]],
                                        " of question ", label))))
   }
-  subquestions <- function() {
+  subquestions <- function(on = 0L) {
     sq <- sq_rows
     if (is.null(sq)) return(list())
     scale <- suppressWarnings(as.integer(sq$scale_id))
-    sq <- sq[is.na(scale) | scale == 0L, , drop = FALSE]
+    sq <- sq[if (on == 0L) is.na(scale) | scale == 0L else scale %in% on, ,
+             drop = FALSE]
     if (!nrow(sq)) return(list())
     sq <- sq[order(suppressWarnings(as.integer(sq$question_order))), , drop = FALSE]
     lapply(seq_len(nrow(sq)), function(k) list(
@@ -777,6 +1193,7 @@ conv_items <- function(st, lss, qid, map, langs, q_idx, a_idx, label) {
 
   out <- list()
   if (!is.na(map$subquestions_from)) out[[map$subquestions_from]] <- subquestions()
+  if (scale1) out[[map$subquestions_scale1_from]] <- subquestions(1L)
   if (!is.na(map$answers_from)) out[[map$answers_from]] <- answers()
 
   for (field in names(out)) {
@@ -869,6 +1286,23 @@ conv_attributes <- function(st, lss, qid, q, map, langs, label, other) {
     }
     q$options <- c(q$options %||% list(), list(list(text = txt, other = TRUE)))
     pos <- global("other_position")
+    # A single choice, as a list or a dropdown, has a fourth position in
+    # LimeSurvey 7.14.0, "default": before the "No answer" option, or last
+    # when that option is not shown. It is their default value
+    # (application/views/survey/questions/answer/listradio/config.xml,
+    # l. 152-170, and list_dropdown/config.xml, l. 174-192), and the one
+    # they apply to an absent or blank attribute (RenderListRadio.php,
+    # l. 51 and 97-108; RenderListDropdown.php, l. 55 and 204-207, under
+    # application/core/QuestionTypes/; setDefaultIfEmpty(),
+    # application/models/QuestionBaseRenderer.php, l. 368-374). So it
+    # becomes no position: write_lss() writes no attribute, and LimeSurvey
+    # applies "default" again. "end" would put "Other" after "No answer".
+    # The multiple choices declare no "default" (multiplechoice/config.xml,
+    # l. 108-122; multiplechoice_with_comments/config.xml, l. 175-189).
+    if (identical(pos, "default") && map$type %in% c("L", "!")) {
+      used <- c(used, "other_position")
+      pos <- NULL
+    }
     if (!is.null(pos) && nzchar(pos)) {
       used <- c(used, "other_position")
       if (!pos %in% c("beginning", "end", "specific")) {
@@ -907,6 +1341,27 @@ conv_attributes <- function(st, lss, qid, q, map, langs, label, other) {
       }
       o
     })
+  }
+
+  # ---- the order of a ranking ----
+  # LimeSurvey 7.14.0 orders the items of a ranking at random when
+  # random_order is 1, whatever subquestion_order says, else by
+  # subquestion_order (SortingStrategy::shouldOrderRandomly(),
+  # application/models/services/QuestionOrderingService/). Its import
+  # turns the random_order of a ranking into an answer_order, which it
+  # never reads on a ranking. So the order is handed as subquestion_order,
+  # and neither random_order nor answer_order is passed on.
+  rank_order <- NULL
+  if (identical(map$kind, "ranking")) {
+    used <- c(used, "subquestion_order", "answer_order", "random_order")
+    rank_order <- if (identical(global("random_order"), "1")) {
+      "random"
+    } else {
+      global("subquestion_order")
+    }
+    if (!is.null(rank_order) && !nzchar(trimws(rank_order))) {
+      rank_order <- NULL
+    }
   }
 
   # ---- the answer cap ----
@@ -948,9 +1403,12 @@ conv_attributes <- function(st, lss, qid, q, map, langs, label, other) {
                     " is stored per language although LimeSurvey does not localize it; the base-language value is kept")
         }
       }
-      if (is.null(value)) next
+      # `nm` comes from `rows$attribute`, so `global(nm)` always finds its
+      # row and returns a character scalar
+      if (is.null(value)) next # nocov
       keep[[nm]] <- value
     }
+    if (!is.null(rank_order)) keep[["subquestion_order"]] <- rank_order
     if (length(keep)) q$attributes <- keep
   }
   q
@@ -1121,7 +1579,8 @@ conv_warn_lossy <- function(res) {
 #'   the "other" label and the quota name and message, each taken per language
 #'   from the `*_l10ns` tables. HTML is flattened to plain text -- paragraphs
 #'   and `<br>` become line breaks, inline marks are dropped -- and every field
-#'   that really carried markup is named in the lossy warning.
+#'   that really carried markup is named in the lossy warning. The text of
+#'   an equation is kept as the file has it.
 #' * **Languages**: all the survey's languages, the base language
 #'   (`surveys.language`) first, as [lss_spec()] requires. A text missing in a
 #'   language is filled from the base language and reported: real exports do
@@ -1132,32 +1591,61 @@ conv_warn_lossy <- function(res) {
 #'   translations a survey drafted in another language already has are never
 #'   thrown away.
 #' * **Structure**: options, rows and columns from `answers` and
-#'   `subquestions`; the native "other" option from `other = "Y"` and
+#'   `subquestions`, the columns of an array of texts or of numbers from
+#'   the subquestions of scale 1; the native "other" option from
+#'   `other = "Y"` and
 #'   `other_replace_text`; exclusive options from `exclude_all_others`; the cap
 #'   from `max_answers`; the "other" position from `other_position` and
 #'   `other_position_code`. Every other question attribute passes through
-#'   unchanged into the question's `attributes`.
-#' * **Filters**: the three equations [write_lss()] emits -- `Q.NAOK == "1"`,
-#'   `(Q.NAOK == "1" or Q.NAOK == "-oth-")` and
-#'   `count(Q_1.NAOK, ...) >= n` -- are translated back into `Q = 1`,
-#'   `Q in [1, autre]` and `count(Q) >= n`, with or without `.NAOK`.
+#'   unchanged into the question's `attributes`, except the order of a
+#'   ranking, described next.
+#' * **Rankings**: the items of a ranking are read from the subquestions,
+#'   where LimeSurvey has stored them since 7.0.0, and from the answer
+#'   options in a file of an earlier version. The order of the items is
+#'   handed as `subquestion_order`, the attribute LimeSurvey 7.14.0 reads:
+#'   `random` when `random_order` is 1, else the value of
+#'   `subquestion_order`, or of `answer_order` in a file of an earlier
+#'   version. `random_order` and `answer_order` are not passed on.
+#' * **Equations**: the expression of an equation stays where the file has
+#'   it, in the question text or in the attribute `equation`. LimeSurvey
+#'   never enforces mandatory on an equation and [lss_spec()] refuses it,
+#'   so a file that sets it is converted without it, with a note in the
+#'   lossy warning.
+#' * **Filters**: the equations [write_lss()] emits are translated back
+#'   into the five forms of the spec: `Q.NAOK == "1"` into `Q = 1`,
+#'   `(is_empty(Q.NAOK) || Q.NAOK != "1")` into `Q != 1`,
+#'   `(Q.NAOK == "1" or Q.NAOK == "-oth-")` into `Q in [1, autre]`,
+#'   `count(Q_1.NAOK, ...) >= n` into `count(Q) >= n`, and
+#'   `Q_A.NAOK == "Y"` into `Q[A] = Y` (with its `!=` form, `Q[A] != Y`).
+#'   So are the spellings of LimeSurvey's condition designer that select
+#'   the same respondents, such as
+#'   `(((!is_empty(Q.NAOK) && (Q.NAOK == 1))))`: a value quoted or bare,
+#'   the guard `!is_empty()` or `is_empty()` on the same question, the
+#'   "Not checked" of a box (`is_empty(Q_A.NAOK)`), nested parentheses,
+#'   `and` or `&&`, `or` or `||`.
 #' * **Quotas**: a single-member quota with the terminate action becomes a
 #'   `code = value` condition on its question -- on any kind holding a single
 #'   coded answer, the implicit scales included, so a quota on the gender
 #'   question (`M` / `F`) converts like a quota on a declared option code.
+#' * **Encryption**: a question stored encrypted (`encrypted = "Y"`) gets
+#'   `encrypted = TRUE`. LimeSurvey applies the flag of the question to
+#'   every column of its answers and never reads the flag of a
+#'   subquestion, so a subquestion flag other than `"N"` is noted. On a
+#'   text display, which stores no answer, the flag is noted and dropped.
 #'
 #' @section What is refused:
 #' Each of the following is one row of the unconvertible report (question
 #' code, item, reason), and all of them are listed at once:
 #'
-#' * a question whose type is not authorable -- the eight deferred LimeSurvey
-#'   types (`P`, `H`, `1`, `;`, `:`, `*`, `|`, `I`) and any unknown one;
+#' * a question whose type is not authorable -- the six deferred LimeSurvey
+#'   types (`P`, `H`, `1`, `|`, `I`, `J`) and any unknown one;
 #' * a question code that is not a spec code, or a duplicate of an earlier one;
 #' * a question or option with no wording in the base language, or a shape the
 #'   [lss_spec()] validator refuses (too few options, an array without rows or
 #'   columns, a cap larger than the option list);
-#' * a display condition in any other form than the three above -- a
-#'   hand-written equation is never guessed at;
+#' * a display condition in any other form -- a condition on two
+#'   questions, a comparison other than `==` and `!=`, an empty value,
+#'   another function: an equation is never guessed at;
 #' * a quota combining several questions, built on a question the spec cannot
 #'   target, or carrying an action other than "terminate";
 #' * a group with no title in the base language (its questions go with it),
@@ -1170,10 +1658,16 @@ conv_warn_lossy <- function(res) {
 #'   changes what the respondent meets: a group display equation
 #'   (`groups.grelevance`) or randomization, a per-subquestion relevance (an
 #'   array filter), a validation regex (`preg`), per-question JavaScript
-#'   (`question_l10ns.script`), encrypted storage (`encrypted`). The columns
-#'   that change nothing a respondent sees -- assessment values,
-#'   `same_default`, `modulename`, `same_script`, a quota URL description --
-#'   are noted in the lossy warning instead;
+#'   (`question_l10ns.script`). The columns that change nothing a
+#'   respondent sees -- assessment values, `same_default`, `modulename`,
+#'   `same_script`, the flag `encrypted` of a subquestion, a quota URL
+#'   description -- are noted in the lossy warning instead;
+#' * the default values of the questions, where LimeSurvey applies them: a
+#'   specification has no field for a default value and [write_lss()]
+#'   writes none, so the field a question fills in advance would be empty.
+#'   One row names the questions that hold one. A default value LimeSurvey
+#'   does not apply, on a ranking or an array of numbers for instance, is
+#'   noted in the lossy warning instead;
 #' * a multilingual survey that does not declare its base language: a
 #'   specification's first language IS its base language, and `<languages>`
 #'   lists the base one last.

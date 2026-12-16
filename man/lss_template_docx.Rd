@@ -4,7 +4,13 @@
 \alias{lss_template_docx}
 \title{Write a blank Word template for authoring a questionnaire}
 \usage{
-lss_template_docx(path, lang = "fr", kinds = lss_kinds$kind, languages = lang)
+lss_template_docx(
+  path,
+  lang = "fr",
+  kinds = lss_kinds$kind,
+  languages = lang,
+  proofing_lang = NULL
+)
 }
 \arguments{
 \item{path}{Character. Path of the \code{.docx} file to write.}
@@ -22,6 +28,9 @@ language, keyed \code{Wording [fr]}, \code{Wording [en]} and so on, and the read
 then requires each of them: a questionnaire with a missing translation
 is what \code{\link[=audit_lss]{audit_lss()}} exists to catch. Independent of \code{lang}, which only
 sets the language of the form's own labels.}
+
+\item{proofing_lang}{\code{NULL}, or the language tags of the form, as in
+\code{\link[=write_form_docx]{write_form_docx()}}.}
 }
 \value{
 Invisibly, the path to the written file.
@@ -59,12 +68,16 @@ if (requireNamespace("officer", quietly = TRUE) &&
   out <- tempfile(fileext = ".docx")
   lss_template_docx(out, lang = "fr", kinds = c("single", "multiple"))
   file.exists(out)
-
-  # A bilingual questionnaire, with French labels on the form itself.
+}
+\donttest{
+# A bilingual questionnaire, with French labels on the form itself.
+if (requireNamespace("officer", quietly = TRUE) &&
+    requireNamespace("flextable", quietly = TRUE)) {
   both <- tempfile(fileext = ".docx")
   lss_template_docx(both, lang = "fr", languages = c("fr", "en"),
                     kinds = "single")
   file.exists(both)
+}
 }
 }
 \seealso{

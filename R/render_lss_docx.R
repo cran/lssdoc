@@ -1,12 +1,12 @@
 #' Render a questionnaire to a Word document (internal)
 #'
-#' Internal Word-document renderer used by [render_questionnaire()] for the
+#' Internal Word-document renderer used by [render_documentation()] for the
 #' `.docx` branch. The user-facing API and argument documentation live on
-#' [render_questionnaire()].
+#' [render_documentation()].
 #'
 #' @keywords internal
 #' @noRd
-.render_questionnaire_docx <- function(
+.render_documentation_docx <- function(
   lss,
   output,
   languages = NULL,
@@ -14,8 +14,8 @@
   layout = c("auto", "side-by-side", "stacked"),
   show_audit = TRUE,
   show_help = TRUE,
-  show_attrs = c("prefix", "suffix", "other_replace_text", "validation"),
-  show_technical_attrs = FALSE,
+  show_attrs = c("prefix", "suffix", "validation", "equation",
+                 "time_limit"),
   page_format = c("auto", "A4-portrait", "A4-landscape", "A3"),
   show_toc = TRUE,
   show_index = TRUE,
@@ -23,8 +23,10 @@
   show_header_title = TRUE,
   show_source = TRUE,
   show_item_heading = FALSE,
+  show_language_header = NULL,
   show_raw_filter = FALSE,
   show_groups = TRUE,
+  show_group_description = TRUE,
   show_welcome = TRUE,
   show_endtext = TRUE,
   show_description = TRUE,
@@ -41,8 +43,11 @@
   authors = NULL,
   description = NULL,
   chrome_lang = NULL,
+  proofing_lang = NULL,
   variable_names = c("brackets", "underscore"),
-  base_size = 10L
+  base_size = 10L,
+  toc_page_numbers = FALSE,
+  show_assessments = TRUE
 ) {
   if (!inherits(lss, "lss")) {
     lssdoc_abort(
@@ -60,14 +65,23 @@
   layout <- rlang::arg_match(layout)
   page_format <- rlang::arg_match(page_format)
   variable_names <- rlang::arg_match(variable_names)
-  if (!is.numeric(base_size) || length(base_size) != 1L || is.na(base_size) ||
-      base_size < 7L || base_size > 16L) {
+  base_size <- lss_validate_base_size(base_size)
+  if (!is.null(show_language_header) &&
+      (!is.logical(show_language_header) ||
+       length(show_language_header) != 1L || is.na(show_language_header))) {
     lssdoc_abort(
-      "{.arg base_size} must be a single number between 7 and 16 (points).",
-      class = "lssdoc_bad_base_size"
+      paste("{.arg show_language_header} must be {.code NULL}, {.code TRUE}",
+            "or {.code FALSE}."),
+      class = "lssdoc_bad_flag"
     )
   }
-  base_size <- as.integer(round(base_size))
+  if (!is.logical(toc_page_numbers) || length(toc_page_numbers) != 1L ||
+      is.na(toc_page_numbers)) {
+    lssdoc_abort(
+      "{.arg toc_page_numbers} must be {.code TRUE} or {.code FALSE}.",
+      class = "lssdoc_bad_flag"
+    )
+  }
   # "auto" is template-aware: the dense "table" layout is too wide to
   # read in portrait, so it defaults to A4 landscape; the spacious "cards"
   # layout stacks comfortably in portrait. An explicit page_format is always
@@ -116,6 +130,10 @@
   # default, so the variable index matches the raw data column for column)
   # or "underscore" (the EM / SPSS / Stata code form).
   theme$variable_names <- variable_names
+  # The row of language names that opens the item tables of the cards, the
+  # text blocks and the consent block. NULL leaves it to the number of
+  # languages (lss_show_language_header()).
+  theme$show_language_header <- show_language_header
   if (!is.null(font)) theme$font_body <- font
   if (!is.null(font_code)) theme$font_code <- font_code
   if (!is.null(colors)) theme <- utils::modifyList(theme, colors)
@@ -126,6 +144,12 @@
   chrome_lang <- lss_resolve_chrome_lang(chrome_lang, langs)
   theme$chrome <- lss_chrome_strings(chrome_lang)
   theme$chrome_lang <- chrome_lang
+  # The language tag of each language of the document, for Word's spelling
+  # checker and hyphenation: the first goes to styles.xml, the others to
+  # the runs of their columns (lss_proofing_mark(), lss_apply_proofing()).
+  theme$lang_tags <- stats::setNames(
+    lss_proofing_tags(proofing_lang, langs), langs
+  )
   n_groups <- length(model$groups)
 
   # Single progress bar covering the entire render. The total is
@@ -147,12 +171,23 @@
     set = 0L,
     status = if (isTRUE(show_audit)) "Running audit" else "Skipping audit"
   )
-  audit_idx <- if (isTRUE(show_audit)) {
-    lss_audit_index(audit_lss(lss))
+  audit <- if (isTRUE(show_audit)) {
+    audit_lss(lss)
   } else {
     NULL
   }
   state <- lss_render_state(model)
+  # Cards: every meta table of the document shares one No width, 0.35 in
+  # at least, wide enough for the widest label the cards print (2 pt of
+  # padding on each side of the band's No cell).
+  theme$meta_no_width_in <- max(0.35, lss_no_width(
+    lss_cards_widest_label(model, state$numbers), theme$size_question, 4
+  ))
+  # Cards: every item table of the document shares one Label width, wide
+  # enough for the widest word that column prints, within a cap.
+  theme$card_label_width_in <- lss_cards_label_width(
+    model, theme, langs, show_attrs
+  )
   state$show_raw_filter <- isTRUE(show_raw_filter)
   state$show_item_heading <- isTRUE(show_item_heading)
   state$show_attrs <- show_attrs
@@ -184,23 +219,26 @@
   # to). Computed up front so the early TOC agrees with what is rendered
   # later; the bookmarks it links to are added on each section heading.
   toc_sections <- list(
-    audit = isTRUE(show_audit) && !is.null(audit_idx) &&
-      nrow(audit_idx$findings) > 0,
+    audit = isTRUE(show_audit) && !is.null(audit) &&
+      nrow(audit$findings) > 0,
     consent = isTRUE(show_consent) && lss_consent_present(lss, langs),
     quotas = isTRUE(show_quotas) && !is.null(lss$quotas) &&
       nrow(lss$quotas) > 0,
+    assessments = isTRUE(show_assessments) && lss_assessments_present(model),
     index = isTRUE(show_index) &&
       any(vapply(model$groups, function(g) length(g$questions) > 0L, logical(1)))
   )
   if (isTRUE(show_toc) && length(model$groups) >= 2L) {
-    doc <- lss_render_toc(doc, model, theme, sections = toc_sections)
+    doc <- lss_render_toc(doc, model, theme, sections = toc_sections,
+                          numbers = state$numbers, show_groups = show_groups,
+                          page_numbers = toc_page_numbers)
     doc <- officer::body_add_break(doc)
   }
-  if (isTRUE(show_audit) && !is.null(audit_idx) && nrow(audit_idx$findings) > 0) {
+  if (isTRUE(show_audit) && !is.null(audit) && nrow(audit$findings) > 0) {
     # The table of contents already inserts a page break after itself, so
     # the audit section starts on a fresh page without a second break
     # (which produced an empty page between them).
-    doc <- lss_render_audit_section(doc, audit_idx, theme)
+    doc <- lss_render_audit_section(doc, audit, theme)
   }
 
   # Front matter: the data-protection / consent gate the respondent
@@ -212,9 +250,13 @@
   # Questionnaire section heading: anchors the TOC "Questionnaire" entry;
   # the group headings follow as styled sub-headings of this section.
   doc <- lss_render_section_heading(
-    doc, theme, theme$chrome$cover_subtitle_review,
+    doc, theme, theme$chrome$questionnaire_title,
     lss_section_bookmark("questionnaire")
   )
+  # The settings of the survey that no row shows, one note each, right
+  # under the heading, which both layouts share.
+  doc <- lss_render_survey_notes(doc, lss_survey_notes(lss, model, theme),
+                                 theme)
 
   if (identical(template, "table")) {
     # Dense table layout: description / welcome / group / question /
@@ -247,7 +289,8 @@
         table_rows,
         lss_table_template_rows_for_group(
           model$groups[[i]], langs, theme,
-          show_help = show_help, show_groups = show_groups, state = state
+          show_help = show_help, show_groups = show_groups,
+          show_group_description = show_group_description, state = state
         )
       )
     }
@@ -281,9 +324,8 @@
         doc, model$groups[[i]], langs, theme,
         show_help = show_help,
         show_attrs = show_attrs,
-        show_technical_attrs = show_technical_attrs,
         show_groups = show_groups,
-        audit_idx = audit_idx,
+        show_group_description = show_group_description,
         state = state
       )
     }
@@ -295,11 +337,14 @@
   if (!identical(template, "table") && isTRUE(show_endtext)) {
     doc <- lss_render_endtext(doc, lss, langs, theme)
   }
-  # Back matter: quotas (sampling caps) then the variable index. Both are
-  # reference material about the survey structure, not part of the
-  # respondent flow, so they follow the end text.
+  # Back matter: quotas (sampling caps), the assessments, then the variable
+  # index. All are reference material about the survey structure, not part
+  # of the respondent flow, so they follow the end text.
   if (isTRUE(show_quotas)) {
     doc <- lss_render_quotas(doc, lss, langs, theme)
+  }
+  if (isTRUE(show_assessments)) {
+    doc <- lss_render_assessments(doc, lss, model, langs, theme)
   }
   if (isTRUE(show_index) && length(state$index_entries) > 0L) {
     doc <- lss_render_index(doc, state$index_entries, theme)
@@ -310,6 +355,13 @@
     status = sprintf("Writing %s", basename(output))
   )
   doc <- officer::body_set_default_section(doc, section)
+  # The officer template declares en-US for the whole document: the first
+  # language takes its place, the tables marked on the way declare the
+  # others, and the code is left out of proofing.
+  lss_q_set_styles_lang(doc, theme$lang_tags[[1]])
+  lss_apply_proofing(doc, theme)
+  lss_toc_page_noproof(officer::docx_body_xml(doc))
+  lss_apply_cant_split(doc)
   print(doc, target = output)
   # Make Word and LibreOffice refresh fields (TOC, PAGE, NUMPAGES) when
   # the document is opened, so the reader does not need to press F9 and

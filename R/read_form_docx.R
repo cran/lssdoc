@@ -14,6 +14,9 @@
 #   `.docx` and must be able to turn it into a `.lss` on a bare installation.
 # * a value cell is CONTENT and nothing else; hints live in the key cell after
 #   a soft return, and only the first line of a key cell is read.
+# * a text keeps its no-break spaces (U+00A0, U+202F) as typed: they are the
+#   French typography of its author. A key, a code and every other structural
+#   value reads them as plain spaces.
 # * a line is a paragraph OR a soft return (`w:br`): flextable can only emit
 #   soft returns, a Word author types either, and both must mean "next value".
 # * the case of a code is never changed (`A`, `Y`, `Q01Single` must survive).
@@ -46,31 +49,137 @@ FORM_ACCENTS_FROM <- paste0(
   "\u00F9\u00FA\u00FB\u00FC\u00FD\u00FF\u0161\u017E")
 FORM_ACCENTS_TO <- "aaaaaaceeeeiiiinooooouuuuyysz"
 
+# LimeSurvey's own caption of the position "default" of "Other" on a single
+# choice, which an author may copy from its question editor: the msgid
+# "Before 'No Answer'" (application/views/survey/questions/answer/listradio/
+# config.xml, l. 157-160, and list_dropdown/config.xml, l. 179-182) as the
+# locale/<lang>/<lang>.mo files of LimeSurvey 7.14.0 translate it; English
+# is the msgid itself. It is read besides the caption of the packs
+# (form_other_position_default), which names the option "No answer" as
+# respondents see it: the Spanish words differ ("No hay respuesta" here,
+# "Sin respuesta" there), the quotes and the capitals are folded away.
+FORM_LS_OTHER_DEFAULT <- c(
+  en = "Before 'No Answer'",
+  fr = "Avant 'Sans R\u00E9ponse'",
+  de = "Vor 'Keine Antwort'",
+  es = "Antes de \"No hay respuesta\"",
+  it = "Prima di 'Nessuna risposta'"
+)
+
 # ---- normalization -----------------------------------------------------------
 
 #' Tame what Word inserts into any line, key or value alike
 #'
 #' Word's French typography inserts U+00A0 / U+202F before `:` `;` `!` `?`, a
 #' Japanese keyboard produces the fullwidth `=`, and pasted text carries
-#' zero-width joiners. None of that is content: it would break `1 = Label` and
-#' `Title [fr]` while looking identical on screen. Everything else -- curly
-#' quotes, accents, capitals -- is left alone here, because in a VALUE it is
-#' content (`[form_norm()]` is the stricter sibling, for keys and vocabularies).
+#' zero-width joiners. In a key, a code or a closed vocabulary none of that
+#' is content: it would break `1 = Label` and `Title [fr]` while looking
+#' identical on screen. Everything else -- curly quotes, accents, capitals --
+#' is left alone here, because in a VALUE it is content (`[form_norm()]` is
+#' the stricter sibling, for keys and vocabularies).
+#'
+#' `keep_nbsp = TRUE` reads a value cell: its U+00A0 and U+202F stay, since
+#' in a text they are the typography of the author. Both ends are trimmed
+#' all the same (`form_trim()`). A structural value taken from such a line
+#' goes through this function again, with the default.
 #' @keywords internal
 #' @noRd
-form_clean_line <- function(x) {
+form_clean_line <- function(x, keep_nbsp = FALSE) {
   x <- enc2utf8(as.character(x))
   x <- gsub("[\u200B\u200C\u200D\u2060\uFEFF]", "", x)
-  x <- gsub("[\u00A0\u2007\u2009\u202F\u205F\u3000]", " ", x)
+  spaces <- if (isTRUE(keep_nbsp)) {
+    "[\u2007\u2009\u205F\u3000]"
+  } else {
+    "[\u00A0\u2007\u2009\u202F\u205F\u3000]"
+  }
+  x <- gsub(spaces, " ", x)
   x <- gsub("\uFF1D", "=", x, fixed = TRUE)
   x <- gsub("\uFF3B", "[", x, fixed = TRUE)
   x <- gsub("\uFF3D", "]", x, fixed = TRUE)
-  trimws(x)
+  form_trim(x)
+}
+
+#' Straighten the quotes Word curls as one types
+#'
+#' Word's AutoFormat turns `'` and `"` into curly quotes as they are typed,
+#' and its French settings turn `"` into guillemets with a no-break space
+#' inside. In an ExpressionScript expression a quote delimits a string, and
+#' only the straight ones do: `"A1"` compares, `\u201CA1\u201D` is a syntax
+#' error that LimeSurvey reports to the respondent. The single quotes
+#' (U+2018, U+2019, U+201A, U+201B) become `'`, the double ones (U+201C to
+#' U+201F) and the guillemets (U+00AB, U+00BB, with the space Word puts
+#' inside them) become `"`. Applied to the expression of an equation only:
+#' anywhere else a curly quote is the text of the author.
+#' @keywords internal
+#' @noRd
+form_straighten_quotes <- function(x) {
+  x <- gsub("[\u2018\u2019\u201A\u201B]", "'", x)
+  x <- gsub("\u00AB[\u00A0\u202F ]?", "\"", x)
+  x <- gsub("[\u00A0\u202F ]?\u00BB", "\"", x)
+  gsub("[\u201C\u201D\u201E\u201F]", "\"", x)
+}
+
+#' Straighten the quotes inside the braces of a text, and only there
+#'
+#' The text of an equation is what LimeSurvey evaluates: the expressions in
+#' braces, and around them literal text, kept as typed. A brace inside a
+#' straight-quoted string does not open or close an expression, as in
+#' LimeSurvey's tokenizer.
+#' @keywords internal
+#' @noRd
+form_straighten_braces <- function(x) {
+  if (!is.character(x) || length(x) != 1L || is.na(x) ||
+      !grepl("{", x, fixed = TRUE)) {
+    return(x)
+  }
+  ch <- strsplit(x, "", fixed = TRUE)[[1L]]
+  depth <- 0L
+  inside <- logical(length(ch))
+  quote <- ""
+  for (k in seq_along(ch)) {
+    c1 <- ch[[k]]
+    if (depth > 0L) {
+      inside[[k]] <- TRUE
+      if (nzchar(quote)) {
+        if (identical(c1, quote)) quote <- ""
+        next
+      }
+      if (c1 %in% c("'", "\"")) {
+        quote <- c1
+      } else if (identical(c1, "{")) {
+        depth <- depth + 1L
+      } else if (identical(c1, "}")) {
+        depth <- depth - 1L
+      }
+    } else if (identical(c1, "{")) {
+      depth <- 1L
+      inside[[k]] <- TRUE
+    }
+  }
+  # each run of characters inside braces is straightened as a whole, so a
+  # guillemet and the space Word put after it go together
+  runs <- rle(inside)
+  ends <- cumsum(runs$lengths)
+  starts <- ends - runs$lengths + 1L
+  parts <- vapply(seq_along(ends), function(r) {
+    piece <- paste(ch[starts[[r]]:ends[[r]]], collapse = "")
+    if (runs$values[[r]]) form_straighten_quotes(piece) else piece
+  }, character(1))
+  paste(parts, collapse = "")
+}
+
+#' Trim both ends of a line, a no-break space counting as white space
+#'
+#' A cell that holds only no-break spaces is therefore empty.
+#' @keywords internal
+#' @noRd
+form_trim <- function(x) {
+  trimws(x, whitespace = "[ \t\r\n\u00A0\u202F]")
 }
 
 #' Fold a line to its comparable letters, KEEPING its case
 #'
-#' Everything [form_norm()] does except the case folding: the quotes and the
+#' Everything `form_norm()` does except the case folding: the quotes and the
 #' typographic dashes go, the accents are transliterated in both cases, the
 #' spacing is collapsed and a trailing colon or period is dropped. A code
 #' captured out of a folded line is therefore the code the author typed, its
@@ -149,7 +258,7 @@ form_regex_escape <- function(x) {
 #' Raise a classed reader error, naming block, question code and field
 #'
 #' `.envir` is the frame the message is interpolated in: every caller builds
-#' its message with `paste0()` and [esc()], so a brace that came from the
+#' its message with `paste0()` and `esc()`, so a brace that came from the
 #' document can never be read as cli markup.
 #' @keywords internal
 #' @noRd
@@ -268,11 +377,15 @@ form_custom_property <- function(custom, name) {
 #' The contract version of a form document, or a classed refusal
 #'
 #' The marker is the reader's proof that the document really is an lssdoc form
-#' of the version this package speaks. Without it, the row labels below would
-#' be matched against a document that never agreed to them.
+#' of a version this package reads: a whole number from 1 to
+#' `LSS_FORM_VERSION`, since each version so far only adds to the one before
+#' (see the comment on `LSS_FORM_VERSION`). Without it, the row labels below
+#' would be matched against a document that never agreed to them. A version
+#' above the current one comes from a later lssdoc, and the refusal says to
+#' update; any other value says to regenerate the form.
 #'
 #' @param path Path to the `.docx` file (used in the message).
-#' @param parts The result of [form_docx_parts()]; re-read from `path` when
+#' @param parts The result of `form_docx_parts()`; re-read from `path` when
 #'   absent, so `form_marker(path)` works on its own.
 #' @return The version, an integer.
 #' @keywords internal
@@ -290,17 +403,27 @@ form_marker <- function(path, parts = form_docx_parts(path)) {
       class = c("lssdoc_bad_form_marker", "lssdoc_bad_form")
     )
   }
-  version <- suppressWarnings(as.integer(raw))
-  if (is.na(version) || !identical(version, as.integer(LSS_FORM_VERSION))) {
+  current <- as.integer(LSS_FORM_VERSION)
+  # a whole number written as digits: "2.5" or "1e0" is not a version
+  whole <- grepl("^-?[0-9]+$", raw)
+  number <- if (whole) as.numeric(raw) else NA_real_
+  if (!whole || number < 1 || number > current) {
+    advice <- if (whole && number > current) {
+      paste0("The form was written by a later version of lssdoc: ",
+             "update lssdoc to read it.")
+    } else {
+      paste0("Regenerate the form with {.fn lss_template_docx} and paste ",
+             "your content into it.")
+    }
     lssdoc_abort(
       c(paste0("Form contract version {.val ", esc(raw),
-               "} is not supported (this version of lssdoc reads version ",
-               as.integer(LSS_FORM_VERSION), ")."),
-        "i" = "Regenerate the form with {.fn lss_template_docx} and paste your content into it."),
+               "} is not supported (this version of lssdoc reads versions ",
+               "1 to ", current, ")."),
+        "i" = advice),
       class = c("lssdoc_bad_form_marker", "lssdoc_bad_form")
     )
   }
-  version
+  as.integer(number)
 }
 
 # ---- 2. structure: what a form block may not contain -------------------------
@@ -340,10 +463,10 @@ form_refuse_document_features <- function(doc, ctx) {
 #' A line is a paragraph OR a soft return: flextable writes a multi-valued
 #' cell with `w:br` (its model is one paragraph per cell), an author typing
 #' Enter creates `w:p` and Shift+Enter creates `w:br`, and all three must mean
-#' "next value".
+#' "next value". `keep_nbsp = TRUE` for a value cell (`form_clean_line()`).
 #' @keywords internal
 #' @noRd
-form_cell_lines <- function(tc) {
+form_cell_lines <- function(tc, keep_nbsp = FALSE) {
   paras <- xml2::xml_find_all(tc, "w:p", FORM_NS)
   lines <- character(0)
   numbered <- FALSE
@@ -355,7 +478,7 @@ form_cell_lines <- function(tc) {
     }
     lines <- c(lines, form_para_lines(p))
   }
-  list(lines = form_clean_line(lines), numbered = numbered)
+  list(lines = form_clean_line(lines, keep_nbsp), numbered = numbered)
 }
 
 #' The lines of one paragraph
@@ -389,7 +512,8 @@ form_para_lines <- function(p) {
       },
       "noBreakHyphen" = "-",
       "softHyphen" = "",
-      ""
+      # the XPath above selects exactly the seven names handled here
+      "" # nocov
     )
   }, character(1))
   strsplit(paste0(pieces, collapse = ""), "\n", fixed = TRUE)[[1L]]
@@ -427,7 +551,7 @@ form_table_row <- function(tr, n, i, where, ctx) {
                where = where)
   }
   key <- form_cell_lines(cells[[1L]])
-  value <- form_cell_lines(cells[[2L]])
+  value <- form_cell_lines(cells[[2L]], keep_nbsp = TRUE)
   list(table = n, row = i,
        key_lines = key$lines, value_lines = value$lines,
        numbered = value$numbered)
@@ -508,6 +632,7 @@ form_field_defs <- list(
   question = list(
     type           = list(key = "meta_type",           loc = FALSE, lines = "one"),
     mandatory      = list(key = "meta_mandatory",      loc = FALSE, lines = "one"),
+    encrypted      = list(key = "form_encrypted", loc = FALSE, lines = "one"),
     filter         = list(key = "meta_filter",         loc = FALSE, lines = "one"),
     wording        = list(key = "form_wording",        loc = TRUE,  lines = "many"),
     help           = list(key = "item_help",           loc = TRUE,  lines = "many"),
@@ -517,7 +642,8 @@ form_field_defs <- list(
     columns        = list(key = "form_columns",        loc = TRUE,  lines = "list"),
     min_answers    = list(key = "form_min_answers",    loc = FALSE, lines = "one"),
     max_answers    = list(key = "form_max_answers",    loc = FALSE, lines = "one"),
-    other_position = list(key = "form_other_position", loc = FALSE, lines = "one")
+    other_position = list(key = "form_other_position", loc = FALSE, lines = "one"),
+    settings       = list(key = "form_settings",       loc = FALSE, lines = "list")
   ),
   quota = list(
     name      = list(key = "form_name",       loc = TRUE,  lines = "one"),
@@ -624,7 +750,11 @@ form_vocabulary <- function() {
       terminate = unique(c(pick("quota_action_terminate"), "terminate", "1")),
       confirm = unique(c(pick("quota_action_confirm"), "confirm", "2")),
       pos_end = unique(c(pick("form_other_position_end"), "end")),
-      pos_beginning = unique(c(pick("form_other_position_beginning"), "beginning"))
+      pos_beginning = unique(c(pick("form_other_position_beginning"),
+                               "beginning")),
+      pos_default = unique(c(pick("form_other_position_default"),
+                             unname(form_norm(FORM_LS_OTHER_DEFAULT)),
+                             "default"))
     )
   }
   form_dict_cache$vocab
@@ -668,7 +798,9 @@ form_type_labels <- function() {
     map <- list()
     add <- function(label, kind) {
       label <- form_norm(label)
-      if (!nzchar(label)) return(invisible(NULL))
+      # no kind label of lss_kinds, in any of the five chrome languages,
+      # normalizes to the empty string
+      if (!nzchar(label)) return(invisible(NULL)) # nocov
       map[[label]] <<- unique(c(map[[label]], kind))
       invisible(NULL)
     }
@@ -700,7 +832,9 @@ form_is_other_word <- function(x) {
 #' `code = label` only when the left side is a single token: a label with a
 #' verb ("Le salaire est = au marche") is a label, not a code, and a bare label
 #' is auto-numbered by [lss_spec()] exactly as in R. The reserved word alone,
-#' or on the left of `=`, is the native other option.
+#' or on the left of `=`, is the native other option. The line comes from a
+#' value cell, its no-break spaces kept: the code side reads them as plain
+#' spaces, the label keeps them.
 #' @keywords internal
 #' @noRd
 form_parse_item <- function(line, k, ctx, field_label) {
@@ -712,8 +846,8 @@ form_parse_item <- function(line, k, ctx, field_label) {
   }
   pos <- regexpr("=", line, fixed = TRUE)
   if (pos > 0L) {
-    left <- trimws(substr(line, 1L, pos - 1L))
-    right <- trimws(substring(line, pos + 1L))
+    left <- form_clean_line(substr(line, 1L, pos - 1L))
+    right <- form_trim(substring(line, pos + 1L))
     if (!grepl("[[:space:]]", left)) {
       if (form_is_other_word(left)) {
         if (!nzchar(right)) bad(paste0("empty label after {.code =}."))
@@ -805,15 +939,17 @@ form_parse_integer <- function(text, ctx, field_label, min = 1L) {
 #' anchored patterns: a question code and an answer code are case-sensitive in
 #' LimeSurvey and are never touched. The localized other keyword is rewritten
 #' to the canonical `autre` the spec understands, in the `[...]` list and in
-#' the `code = value` form alike -- the English template's own hint documents
-#' `Other`, so `Q1 = Other` has to read as `Q1 = autre`. Every other value
-#' token is left exactly as typed.
+#' the `code = value` and `code != value` forms alike -- the English
+#' template's own hint documents `Other`, so `Q1 = Other` has to read as
+#' `Q1 = autre`. Every other value token is left exactly as typed. The
+#' signs `>=`, `<=` and `!=` may be typed as one character.
 #' @keywords internal
 #' @noRd
 form_canon_filter <- function(x) {
   x <- form_clean_line(x)
   x <- gsub("\u2265", ">=", x, fixed = TRUE)
   x <- gsub("\u2264", "<=", x, fixed = TRUE)
+  x <- gsub("\u2260", "!=", x, fixed = TRUE)
   x <- sub("^count\\s*\\(", "count(", x, ignore.case = TRUE, perl = TRUE)
   x <- sub("^([A-Za-z][A-Za-z0-9]*)\\s+in\\s+\\[", "\\1 in [", x,
            ignore.case = TRUE, perl = TRUE)
@@ -828,14 +964,24 @@ form_canon_filter <- function(x) {
     }
     return(x)
   }
-  m <- regmatches(x, regexec("^([A-Za-z][A-Za-z0-9]*)\\s*=\\s*(.+)$", x))[[1L]]
-  if (length(m) == 3L && form_norm(m[[3L]]) %in% lss_other_keywords()) {
-    x <- paste0(m[[2L]], " = autre")
+  m <- regmatches(x, regexec("^([A-Za-z][A-Za-z0-9]*)\\s*(!=|=)\\s*(.+)$",
+                             x))[[1L]]
+  if (length(m) == 4L && form_norm(m[[4L]]) %in% lss_other_keywords()) {
+    x <- paste0(m[[2L]], " ", m[[3L]], " autre")
   }
   x
 }
 
 #' Position of the other option: `end`, `beginning` or `specific` + code
+#'
+#' A caption of "default" gives no position: the one of the packs
+#' (`form_other_position_default`, in any of the five languages), which the
+#' writer shows for an unset position of a single choice
+#' (`form_other_unset_position()`), and LimeSurvey's own
+#' (`FORM_LS_OTHER_DEFAULT`), which an author may copy from its editor. On a
+#' multiple choice no position means `end`, as LimeSurvey has it.
+#' @return A list: `position` (`NULL` for no position) and, for `specific`,
+#'   `code`.
 #' @keywords internal
 #' @noRd
 form_parse_other_position <- function(text, ctx, field_label) {
@@ -847,6 +993,7 @@ form_parse_other_position <- function(text, ctx, field_label) {
   vocab <- form_vocabulary()
   if (norm %in% vocab$pos_end) return(list(position = "end"))
   if (norm %in% vocab$pos_beginning) return(list(position = "beginning"))
+  if (norm %in% vocab$pos_default) return(list(position = NULL))
   pats <- form_after_patterns()
   for (p in pats$clean) {
     m <- regmatches(clean, regexec(p, clean, ignore.case = TRUE))[[1L]]
@@ -862,8 +1009,9 @@ form_parse_other_position <- function(text, ctx, field_label) {
     c(paste0(ctx$where, ", field {.field ", esc(field_label),
              "}: unrecognized position {.val ", esc(text), "}."),
       "i" = paste0("Use {.val ", esc(chrome$form_other_position_end), "}, {.val ",
-                   esc(chrome$form_other_position_beginning), "} or {.val ",
+                   esc(chrome$form_other_position_beginning), "}, {.val ",
                    esc(sprintf(chrome$form_other_position_after_fmt, "<code>")),
+                   "} or {.val ", esc(chrome$form_other_position_default),
                    "}.")),
     field = field_label)
 }
@@ -899,15 +1047,19 @@ form_parse_kind <- function(text, ctx, field_label) {
 }
 
 #' Yes / no, in every language, plus what an author types instead
+#'
+#' The Mandatory and the Encrypted rows read alike; only Mandatory has a
+#' third state in LimeSurvey, named and refused by `soft = TRUE`. On the
+#' Encrypted row "soft" is a value like any other the row does not know.
 #' @keywords internal
 #' @noRd
-form_parse_mandatory <- function(text, ctx, field_label) {
+form_parse_mandatory <- function(text, ctx, field_label, soft = TRUE) {
   norm <- form_norm(text)
   vocab <- form_vocabulary()
   if (!nzchar(norm) || norm %in% vocab$no) return(FALSE)
   if (norm %in% vocab$yes) return(TRUE)
   chrome <- ctx$chrome
-  if (norm %in% vocab$soft) {
+  if (isTRUE(soft) && norm %in% vocab$soft) {
     form_abort(ctx, "lssdoc_bad_form_value",
                c(paste0(ctx$where, ", field {.field ", esc(field_label),
                         "}: soft mandatory is not supported."),
@@ -1048,7 +1200,7 @@ form_set_languages <- function(raw, ctx) {
                  "i" = "List the LimeSurvey language codes, primary first: {.code fr, en}."),
                field = label)
   }
-  text <- hit[[1L]]$lines[[1L]]
+  text <- form_clean_line(hit[[1L]]$lines[[1L]])
   codes <- trimws(strsplit(text, "[,;[:space:]]+")[[1L]])
   codes <- codes[nzchar(codes)]
   codes <- vapply(codes, form_lang_code, character(1), USE.NAMES = FALSE)
@@ -1278,8 +1430,15 @@ form_build_question <- function(entries, code, ctx) {
   }
 
   q <- list(code = code, kind = kind)
+  # an equation may leave its Wording empty when its Settings row gives
+  # `equation`, which LimeSurvey stores in place of the text: checked below
+  is_equation <- identical(kind, "equation")
   q$text <- form_localized(entries, "wording", ctx, chrome$form_wording,
-                           required = TRUE)
+                           required = !is_equation)
+  if (is_equation && !is.null(q$text)) {
+    # the expression in braces, typed in Word: its quotes straightened
+    q$text <- lapply(q$text, form_straighten_braces)
+  }
   help <- form_localized(entries, "help", ctx, chrome$item_help)
   if (!is.null(help)) q$help <- help
   mandatory_lines <- form_lines_of(entries, "mandatory")
@@ -1287,6 +1446,14 @@ form_build_question <- function(entries, code, ctx) {
     lss_spec_defaults$mandatory
   } else {
     form_parse_mandatory(mandatory_lines[[1L]], ctx, chrome$meta_mandatory)
+  }
+  # absent from a form written before the row existed: the default, silently
+  encrypted_lines <- form_lines_of(entries, "encrypted")
+  q$encrypted <- if (is.null(encrypted_lines) || !length(encrypted_lines)) {
+    lss_spec_defaults$encrypted
+  } else {
+    form_parse_mandatory(encrypted_lines[[1L]], ctx, chrome$form_encrypted,
+                         soft = FALSE)
   }
   filter_lines <- form_lines_of(entries, "filter")
   if (!is.null(filter_lines) && length(filter_lines) &&
@@ -1357,7 +1524,125 @@ form_build_question <- function(entries, code, ctx) {
       }
     }
   }
+  settings_lines <- form_lines_of(entries, "settings")
+  if (length(settings_lines)) {
+    extra <- form_parse_settings(settings_lines, ctx,
+                                 held = "min_answers" %in% allowed)
+    if (identical(kind, "equation") && is.character(extra[["equation"]])) {
+      # the expression LimeSurvey stores in place of the text
+      extra[["equation"]] <- form_straighten_quotes(extra[["equation"]])
+    }
+    if (length(extra)) q$attributes <- c(q$attributes %||% list(), extra)
+  }
+  if (is_equation && is.null(q$text) && !equation_attribute_set(q)) {
+    form_abort(ctx, "lssdoc_bad_form_value",
+               c(paste0(ctx$where, ", field {.field ",
+                        esc(chrome$form_wording),
+                        "}: empty; an equation needs its expression."),
+                 "i" = paste0("Write it here, or as {.code equation = ...} ",
+                              "in the field {.field ",
+                              esc(chrome$form_settings), "}.")),
+               field = chrome$form_wording)
+  }
   q
+}
+
+#' Read the Settings row of a question into its attributes
+#'
+#' One setting per line, `name = value` or `name[lang] = value`, split at the
+#' first `=`: the value is what follows, the spaces around the sign trimmed,
+#' and may be empty. The name is that of a LimeSurvey attribute, kept as
+#' written but for its first letter, which Word may have capitalized and
+#' which is small in every attribute of LimeSurvey. lssdoc holds no list of
+#' every attribute a question type takes, so any well-formed name is
+#' accepted. An attribute LimeSurvey stores per
+#' language (`lss_i18n_attributes`) takes one line per declared language, or
+#' none, as every localized field of the form; without a suffix, a line is
+#' the primary language's. It comes back as a list named by language, the
+#' shape [as_lss_spec()] gives it. Any other attribute takes no suffix.
+#'
+#' @param lines The non-empty lines of the cell.
+#' @param held `TRUE` when the kind has a Min. answers row, which then is the
+#'   only place for `min_answers`.
+#' @return A named list of attributes, in the order of the lines.
+#' @keywords internal
+#' @noRd
+form_parse_settings <- function(lines, ctx, held = FALSE) {
+  label <- ctx$chrome$form_settings
+  langs <- ctx$languages
+  bad <- function(k, detail, hint = NULL) {
+    form_abort(ctx, "lssdoc_bad_form_value",
+               c(paste0(ctx$where, ", field {.field ", esc(label), "}, line ",
+                        k, ": ", detail), hint),
+               field = label)
+  }
+  seen <- list()
+  values <- list()
+  for (k in seq_along(lines)) {
+    line <- lines[[k]]
+    pos <- regexpr("=", line, fixed = TRUE)
+    if (pos < 1L) {
+      bad(k, paste0("expected {.code name = value}, found {.val ",
+                    esc(line), "}."),
+          c("i" = "One setting per line: {.code name = value}, or {.code name[fr] = value} for a text in one language."))
+    }
+    left <- form_clean_line(substr(line, 1L, pos - 1L))
+    value <- form_trim(substring(line, pos + 1L))
+    m <- regmatches(left, regexec(
+      "^([^[[:space:]]*)\\s*(?:\\[\\s*([^]]*?)\\s*\\])?$", left, perl = TRUE))[[1L]]
+    name <- if (length(m)) m[[2L]] else left
+    # Word capitalizes the first letter of a cell, and every attribute of
+    # LimeSurvey starts with a small letter: `Hidden` is `hidden`
+    name <- paste0(tolower(substr(name, 1L, 1L)), substring(name, 2L))
+    if (!length(m) || !grepl(FORM_SETTING_NAME, name)) {
+      bad(k, paste0("{.val ", esc(left), "} is not a setting name."),
+          c("i" = "A name is a letter or an underscore, then letters, digits or underscores, as LimeSurvey stores it: {.code hidden}, {.code em_validation_q}."))
+    }
+    lang <- if (nzchar(m[[3L]])) form_lang_code(m[[3L]]) else NA_character_
+    localized <- name %in% lss_i18n_attributes
+    if (held && identical(name, "min_answers")) {
+      bad(k, paste0("{.code min_answers} has a row of its own."),
+          c("i" = paste0("Give the value in the {.field ",
+                         esc(ctx$chrome$form_min_answers), "} row.")))
+    }
+    if (!is.na(lang) && !localized) {
+      bad(k, paste0("{.code ", esc(name),
+                    "} is the same in every language; it takes no language suffix."),
+          c("i" = paste0("Write {.code ", esc(name), " = <value>}.")))
+    }
+    if (localized && is.na(lang)) lang <- langs[[1L]]
+    if (!is.na(lang) && !lang %in% langs) {
+      bad(k, paste0("language {.val ", esc(lang), "} is not declared."),
+          c("i" = paste0("Declared languages: ",
+                         paste0("{.val ", esc(langs), "}", collapse = ", "),
+                         ".")))
+    }
+    id <- if (is.na(lang)) name else paste0(name, "[", lang, "]")
+    if (!is.null(seen[[id]])) {
+      bad(k, paste0("{.code ", esc(id), "} is given twice (lines ",
+                    seen[[id]], " and ", k, ")."))
+    }
+    seen[[id]] <- k
+    if (localized) {
+      if (is.null(values[[name]])) values[[name]] <- list()
+      values[[name]][[lang]] <- value
+    } else {
+      values[[name]] <- value
+    }
+  }
+  for (name in intersect(names(values), lss_i18n_attributes)) {
+    absent <- setdiff(langs, names(values[[name]]))
+    if (length(absent)) {
+      first <- seen[[paste0(name, "[", setdiff(langs, absent)[[1L]], "]")]]
+      bad(first, paste0("{.code ", esc(name), "} has no value for language {.val ",
+                        esc(absent[[1L]]), "}."),
+          c("i" = paste0("A text setting takes one line per declared language: ",
+                         paste0("{.code ", esc(name), "[", esc(langs), "]}",
+                                collapse = ", "), ".")))
+    }
+    values[[name]] <- values[[name]][langs]
+  }
+  values
 }
 
 #' Refuse a list shorter than the kind's minimum
@@ -1381,7 +1666,7 @@ form_apply_exclusive <- function(entries, options, ctx) {
   label <- ctx$chrome$item_exclusive
   lines <- form_lines_of(entries, "exclusive")
   if (is.null(lines) || !length(lines)) return(options)
-  tokens <- trimws(unlist(strsplit(lines, "[,;]")))
+  tokens <- trimws(unlist(strsplit(form_clean_line(lines), "[,;]")))
   tokens <- tokens[nzchar(tokens)]
   primary <- ctx$languages[[1L]]
   for (tk in tokens) {
@@ -1498,7 +1783,10 @@ form_parse_condition <- function(text, ctx, label) {
 form_kind_fields <- function(kind) {
   r <- kind_row(kind)
   fields <- c("type", "filter", "wording", "help")
-  if (isTRUE(r$collects_response)) fields <- c(fields, "mandatory")
+  if (isTRUE(r$collects_response)) {
+    fields <- c(fields, if (isTRUE(r$mandatory_allowed)) "mandatory",
+                "encrypted")
+  }
   if (identical(r$options, "required")) fields <- c(fields, "options")
   if (isTRUE(r$exclusive_allowed)) fields <- c(fields, "exclusive")
   if (identical(r$rows, "required")) fields <- c(fields, "rows")
@@ -1507,7 +1795,7 @@ form_kind_fields <- function(kind) {
     fields <- c(fields, "min_answers", "max_answers")
   }
   if (isTRUE(r$other_allowed)) fields <- c(fields, "other_position")
-  fields
+  c(fields, "settings")
 }
 
 # ---- 7. the engine -----------------------------------------------------------
@@ -1643,7 +1931,7 @@ form_where <- function(kind, n, code, chrome) {
 #' @noRd
 form_title_code <- function(block, n, ctx) {
   chrome <- ctx$chrome
-  code <- trimws(block$title_value)
+  code <- form_clean_line(block$title_value)
   if (!nzchar(code)) {
     form_abort(
       ctx, "lssdoc_bad_form_block",
@@ -1952,6 +2240,9 @@ form_assemble <- function(survey, groups, quotas, ctx) {
 #'   trailing colon, against the labels of all five chrome languages, so a
 #'   French author can fill an English template. Only the first line of a key
 #'   cell is read: the muted hints under the key are ignored.
+#' * a no-break space reads as a space in a key, a code, a filter and a
+#'   reserved word. In a text or a label it is kept as typed, so the
+#'   spaces Word puts before `?` and `:` in French reach the survey.
 #' * a value cell holds one value per line, where a line is a paragraph or a
 #'   soft return (Enter or Shift+Enter). Options, rows and columns are read as
 #'   `code = label`, or as a bare label that gets auto-numbered; the reserved
@@ -1959,19 +2250,31 @@ form_assemble <- function(survey, groups, quotas, ctx) {
 #'   left of `=` is the native other option.
 #' * the Type cell carries the kind code (`single`, `array5`, ...); a
 #'   localized type label is accepted only when it names exactly one kind.
-#' * `Mandatory` takes the yes/no words of any language (and `y`/`n`,
-#'   `true`/`false`, `1`/`0`); blank means no. The `Filter` cell takes the
-#'   mini-language of [lss_spec()] (`Q1 = 1`, `Q2 in [1, autre]`,
-#'   `count(Q3) >= 2`); its keywords are matched whatever Word capitalized,
-#'   and the case of a question or answer code is never changed.
+#' * `Mandatory` and `Encrypted` take the yes/no words of any language (and
+#'   `y`/`n`, `true`/`false`, `1`/`0`); blank means no. A form written by
+#'   an earlier version of lssdoc has no `Encrypted` row and reads as not
+#'   encrypted. The `Filter` cell takes the
+#'   mini-language of [lss_spec()] (`Q1 = 1`, `Q1 != 2`, `Q2 in [1, autre]`,
+#'   `count(Q3) >= 2`, `Q3[A] = Y`), a not-equal sign reading as `!=`; its
+#'   keywords are matched whatever Word capitalized, and the case of a
+#'   question or answer code is never changed.
 #' * when the survey declares several languages, every localizable key is
 #'   suffixed with a language code -- `Wording [fr]`, `Wording [en]` -- and
 #'   every declared language must supply every text.
+#' * the `Settings` cell of a question holds its other LimeSurvey attributes,
+#'   one per line: `name = value`, or `name[fr] = value` for an attribute
+#'   LimeSurvey stores per language, which then needs a line per declared
+#'   language. The value is read as written, the spaces around `=` trimmed,
+#'   and may be empty. A name given twice, a language suffix on an attribute
+#'   that takes none and `min_answers` where the question has a row for it
+#'   are refused. Any well-formed name is accepted.
 #' * the file must carry the custom document property
 #'   `lssdoc-template-version`: it is the reader's proof that the document
-#'   agreed to this contract. Tracked changes, content controls, merged cells,
-#'   a third column, a nested table and Word's automatic list numbering are
-#'   each refused with a classed error naming the block and the field.
+#'   agreed to this contract. The versions 1 (lssdoc 0.3.0) and 2 are read.
+#'   A later version is refused, with the advice to update lssdoc. Tracked
+#'   changes, content controls, merged cells, a third column, a nested
+#'   table and Word's automatic list numbering are each refused with a
+#'   classed error naming the block and the field.
 #'
 #' Errors carry the class `lssdoc_bad_form` plus one leaf class
 #' (`lssdoc_bad_form_file`, `_marker`, `_layout`, `_block`, `_key`, `_value`,
@@ -2118,14 +2421,24 @@ print.lss_form_check <- function(x, ..., n = 20L) {
 #'   each language a single string, the lines of a multi-line text joined with
 #'   `"\n"` (the form writes and reads back lines, and `c("a", "b")` and
 #'   `"a\nb"` describe the same text). Empty texts become `NULL`.
-#' * **counts**: `max_answers`, `attributes$min_answers` and a quota's `limit`
+#' * **counts**: `max_answers`, `attributes$min_answers` (dropped when empty)
+#'   and a quota's `limit`
 #'   are coerced to integer; an absent limit becomes `0L`, the value
 #'   [write_lss()] emits for it.
-#' * **defaults written as values**: `mandatory` becomes a logical scalar
-#'   (`FALSE` when absent); a `relevance` equal to the always-true `"1"`
-#'   becomes `NULL`; `other_position` becomes `"end"` when the question has an
-#'   other option and no position of its own, and is dropped when it has no
-#'   other option; `other_position_code` is kept only for `"specific"`.
+#' * **defaults written as values**: `mandatory` and `encrypted` become
+#'   logical scalars (`FALSE` when absent); a `relevance` equal to the
+#'   always-true `"1"` becomes `NULL`; a question with an other option and
+#'   no position of its own takes the position LimeSurvey applies
+#'   (`form_other_unset_position()`): `"end"` on a multiple choice, so that
+#'   no position and `"end"` compare equal, and none on a single choice,
+#'   where LimeSurvey's `"default"` is no value of the spec and differs from
+#'   `"end"`; `other_position` is dropped when the question has no other
+#'   option; `other_position_code` is kept only for `"specific"`.
+#' * **settings**: the other attributes are sorted by name, each value a
+#'   string; one LimeSurvey stores per language becomes a named list over
+#'   the declared languages, a plain value repeated in each, as
+#'   [write_lss()] writes it. `min_answers` stays among them on a kind that
+#'   has no Min. answers row.
 #' * **option items**: reduced to `code` (character, `NA` for the other
 #'   option), `text`, `other` and `exclusive` (logical scalars).
 #' * **kind applicability**: a question keeps only the fields its kind
@@ -2133,7 +2446,8 @@ print.lss_form_check <- function(x, ..., n = 20L) {
 #'
 #' It does NOT sort anything: order is meaning here (options, rows, columns,
 #' questions and groups are ordered), and two specifications that differ in
-#' order must differ.
+#' order must differ. Nor does it touch the spaces of a text: a no-break
+#' space (U+00A0, U+202F) is part of it, and the form keeps it.
 #'
 #' @param spec An [lss_spec()] object.
 #' @return A plain nested list, with no class.
@@ -2158,6 +2472,21 @@ canonical_spec <- function(spec) {
     if (is.null(x)) return(default)
     as.integer(x)
   }
+  # A setting as write_lss() writes it: one string, or for an attribute
+  # LimeSurvey stores per language a string per declared language, a plain
+  # value standing for every one of them
+  setting <- function(name, x) {
+    if (!name %in% lss_i18n_attributes) {
+      return(paste(as.character(unlist(x, use.names = FALSE)), collapse = "\n"))
+    }
+    named <- !is.null(names(x))
+    out <- lapply(langs, function(lg) {
+      v <- if (named) x[[lg]] else x[[1L]]
+      if (is.null(v)) NULL else paste(as.character(v), collapse = "\n")
+    })
+    names(out) <- langs
+    out[!vapply(out, is.null, logical(1))]
+  }
   items <- function(x) {
     if (is.null(x)) return(NULL)
     lapply(x, function(o) list(
@@ -2172,7 +2501,8 @@ canonical_spec <- function(spec) {
     fields <- form_kind_fields(q$kind)
     out <- list(code = as.character(q$code), kind = as.character(q$kind),
                 text = text(q$text), help = text(q$help),
-                mandatory = isTRUE(q$mandatory))
+                mandatory = isTRUE(q$mandatory),
+                encrypted = isTRUE(q$encrypted))
     rel <- q$relevance
     if (!is.null(rel) && !identical(as.character(rel), lss_spec_defaults$relevance)) {
       out$relevance <- as.character(rel)
@@ -2182,22 +2512,32 @@ canonical_spec <- function(spec) {
     if ("columns" %in% fields) out$columns <- items(q[["columns"]])
     if ("max_answers" %in% fields) {
       out$max_answers <- int(q$max_answers)
+      # an empty value sets no minimum, as no value does: the row writes both
+      # as an empty cell
       min_answers <- (q$attributes %||% list())[["min_answers"]]
-      if (!is.null(min_answers)) out$attributes <- list(min_answers = int(min_answers))
+      if (!is.null(min_answers) &&
+          nzchar(trimws(paste(as.character(min_answers), collapse = "")))) {
+        out$attributes <- list(min_answers = int(min_answers))
+      }
     }
     extra <- (q$attributes %||% list())
-    extra <- extra[setdiff(names(extra), "min_answers")]
+    # min_answers has a row of its own only where the kind has the two caps;
+    # elsewhere it is one more setting
+    if ("max_answers" %in% fields) {
+      extra <- extra[setdiff(names(extra), "min_answers")]
+    }
     if (length(extra)) {
-      extra <- extra[order(names(extra))]
+      extra <- extra[order(names(extra), method = "radix")]
       out$attributes <- c(out$attributes %||% list(),
-                          lapply(extra, as.character))
+                          Map(setting, names(extra), extra))
     }
     if ("other_position" %in% fields) {
       has_other <- any(vapply(q[["options"]] %||% list(),
                               function(o) isTRUE(o$other), logical(1)))
       if (has_other) {
-        pos <- as.character(q$other_position %||% "end")
-        out$other_position <- pos
+        pos <- as.character(q$other_position %||%
+                              form_other_unset_position(q$kind))
+        if (!identical(pos, "default")) out$other_position <- pos
         if (identical(pos, "specific")) {
           out$other_position_code <- as.character(q$other_position_code %||% "")
         }

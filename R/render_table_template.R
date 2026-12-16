@@ -51,6 +51,11 @@ lss_render_table_template <- function(doc, rows, langs, theme,
     } else if (identical(r$kind, "group_description")) {
       # Field stays blank: the row reads as the group banner's intro
       # text. The localized description is composed below.
+    } else if (identical(r$kind, "group_filter") ||
+               identical(r$kind, "group_random")) {
+      # Field stays blank: the group's condition, or the sentence of its
+      # randomization group, is composed below, across the language
+      # columns.
     } else if (identical(r$kind, "scale_header")) {
       # Dual-scale separator: announce "Value (scale N)" on the
       # Value column. Lang cells stay empty.
@@ -59,10 +64,12 @@ lss_render_table_template <- function(doc, rows, langs, theme,
       df$Value[i] <- as.character(r$code)
       # Labels per language composed via flextable::compose() below.
     } else if (identical(r$kind, "mc_option")) {
-      # Multiple-choice option: the option's full variable code in the
+      # Multiple-choice option (or ranking position): its sub-item number
+      # (`28.1`) in the No column, the option's full variable code in the
       # Variable column and its binary coding token in the Value column,
       # so the row is a self-contained dictionary entry. The option
       # label per language is composed below.
+      df$No[i]       <- lss_table_no_cell(r$no)
       df$Variable[i] <- r$variable
       df$Value[i]    <- r$value_token
     } else if (identical(r$kind, "mc_exclusive")) {
@@ -74,10 +81,17 @@ lss_render_table_template <- function(doc, rows, langs, theme,
       # language columns (composed below), under a "Value" / "Options"
       # Field label carried on the row.
       df$Field[i] <- r$field_label
+    } else if (identical(r$kind, "attr") || identical(r$kind, "default")) {
+      # An attribute of `show_attrs` (prefix, suffix, the formula of a
+      # computed question, ...), or the default value of an item: its label
+      # in the Field column, its text composed below in the language
+      # columns; the meta, Filter and Value cells stay empty.
+      df$Field[i] <- r$label
     } else {
-      # Question row (leaf / subq / other).
-      df$Field[i]     <- chrome$item_question
-      df$No[i]        <- as.character(r$no)
+      # Question row (leaf / subq / other); the comment field of a list
+      # with comment carries its own label ("Comment").
+      df$Field[i]     <- if (!is.null(r$field)) r$field else chrome$item_question
+      df$No[i]        <- lss_table_no_cell(r$no)
       df$Variable[i]  <- r$variable
       df$Type[i]      <- r$type_label
       df$Mandatory[i] <- r$mandatory_label
@@ -149,6 +163,19 @@ lss_render_table_template <- function(doc, rows, langs, theme,
     font.family = theme$font_body, font.size = body_size,
     color = theme$color_text
   )
+  # The formula of a computed question: the code font, upright.
+  equation_props <- officer::fp_text(
+    font.family = theme$font_code, font.size = body_size,
+    color = theme$color_text
+  )
+  # An expression among the rules of a family follows its label on the same
+  # line: the code font at the size of the raw expressions of the Filter
+  # column (see filter_raw_props), so that it reads level with the label,
+  # upright, in the text colour.
+  rule_code_props <- officer::fp_text(
+    font.family = theme$font_code, font.size = theme$size_meta - 1L,
+    color = theme$color_text
+  )
   empty_marker_props <- officer::fp_text(
     font.family = theme$font_body, font.size = body_size,
     color = theme$color_muted
@@ -165,6 +192,12 @@ lss_render_table_template <- function(doc, rows, langs, theme,
   group_name_props <- officer::fp_text(
     font.family = theme$font_body, font.size = body_size,
     color = theme$color_primary, bold = TRUE
+  )
+  # The label of a level of condition (Group, Question, Subquestion) in a
+  # Filter cell, muted so the expression stays the anchor.
+  filter_label_props <- officer::fp_text(
+    font.family = theme$font_body, font.size = theme$size_meta,
+    color = theme$color_muted
   )
 
   for (i in seq_along(rows)) {
@@ -192,16 +225,63 @@ lss_render_table_template <- function(doc, rows, langs, theme,
       next
     }
 
-    if (identical(kind, "group")) {
-      # Group row: localized name in bold primary per language.
+    if (identical(kind, "group_random")) {
+      # The sentence of the randomization group of the group, muted
+      # italic at the body size, as written; polish merges the columns.
       for (lg in langs) {
-        name <- r$name_by_lang[[lg]]
-        if (is.null(name) || is.na(name) || !nzchar(name)) name <- ""
         ft <- flextable::compose(
           ft, i = i, j = paste0("Q_", lg),
           value = flextable::as_paragraph(flextable::as_chunk(
-            name, props = group_name_props
+            r$text, props = officer::fp_text(
+              font.family = theme$font_body, font.size = body_size,
+              color = theme$color_muted, italic = TRUE
+            )
           ))
+        )
+      }
+      next
+    }
+
+    if (identical(kind, "group_filter")) {
+      # The group's condition, `Filter: <plain>`, upright, the label
+      # muted, at the body size; the raw form follows when asked. The
+      # same chrome sentence in every language column; polish merges them.
+      ln <- lss_filter_lines(NA_character_, r$relevance, NULL, theme)[[1L]]
+      ln$label <- chrome$meta_filter
+      gf_props <- officer::fp_text(
+        font.family = theme$font_body, font.size = body_size,
+        color = theme$color_text
+      )
+      gf_label_props <- officer::fp_text(
+        font.family = theme$font_body, font.size = body_size,
+        color = theme$color_muted
+      )
+      chunks <- lss_filter_chunks(
+        list(ln), theme, plain_props = gf_props, raw_props = filter_raw_props,
+        label_props = gf_label_props, show_raw = isTRUE(state$show_raw_filter)
+      )
+      for (lg in langs) {
+        ft <- flextable::compose(
+          ft, i = i, j = paste0("Q_", lg),
+          value = do.call(flextable::as_paragraph, chunks)
+        )
+      }
+      next
+    }
+
+    if (identical(kind, "group")) {
+      # Group row: localized name in bold primary per language, the
+      # muted empty marker where a language has none.
+      for (lg in langs) {
+        name <- r$name_by_lang[[lg]]
+        chunk <- if (is.null(name) || is.na(name) || !nzchar(name)) {
+          flextable::as_chunk(theme$empty_marker, props = empty_marker_props)
+        } else {
+          flextable::as_chunk(name, props = group_name_props)
+        }
+        ft <- flextable::compose(
+          ft, i = i, j = paste0("Q_", lg),
+          value = flextable::as_paragraph(chunk)
         )
       }
       next
@@ -209,10 +289,10 @@ lss_render_table_template <- function(doc, rows, langs, theme,
 
     if (identical(kind, "value") || identical(kind, "mc_option")) {
       # Value row (enumerated answer code) OR multiple-choice option
-      # row: the language columns carry the answer / option label.
-      # `df` already holds the code (Value column) or the full option
-      # variable name (Variable column). Empty cells fall back to the
-      # muted em-dash.
+      # row: the language columns carry the answer / option label, its
+      # formatting kept (lss_compose_chunks()). `df` already holds the code
+      # (Value column) or the full option variable name (Variable column).
+      # Empty cells fall back to the muted em-dash.
       for (lg in langs) {
         label <- lss_html_to_text(r$labels[[lg]])
         if (!nzchar(label)) {
@@ -225,11 +305,85 @@ lss_render_table_template <- function(doc, rows, langs, theme,
         } else {
           ft <- flextable::compose(
             ft, i = i, j = paste0("Q_", lg),
-            value = flextable::as_paragraph(flextable::as_chunk(
-              label, props = value_label_props
+            value = do.call(flextable::as_paragraph, lss_compose_chunks(
+              r$labels[[lg]], value_label_props
             ))
           )
         }
+      }
+      # An option of a multiple choice or an item of a ranking with a
+      # condition of its own prints that one labelled line in its Filter
+      # cell; without one the cell stays empty (the parent row carries the
+      # group and question lines).
+      filter_lines <- lss_table_filter_row_lines(r, theme)
+      if (!is.null(filter_lines)) {
+        ft <- flextable::compose(
+          ft, i = i, j = "Filter",
+          value = lss_table_filter_paragraph(
+            NA_character_, theme,
+            plain_props = filter_plain_props,
+            raw_props = filter_raw_props,
+            show_raw = isTRUE(state$show_raw_filter),
+            label_props = filter_label_props,
+            lines = filter_lines
+          )
+        )
+      }
+      next
+    }
+
+    if (identical(kind, "attr")) {
+      # An attribute row: the text of each language at the body size,
+      # muted italic like the other annotation rows, its formatting kept
+      # (lss_compose_chunks(): an italic of the author set upright), the
+      # empty marker where a language has none. The rules of a family are
+      # drawn line by line by lss_attr_rule_chunks(), as in the cards. A raw
+      # text (the formula of a computed question) is printed as written, in
+      # the code font, never read as HTML. Polish merges the language
+      # columns when the text is the same in all of them.
+      is_formula <- isTRUE(r$raw)
+      for (lg in langs) {
+        text <- r$texts[[lg]]
+        chunks <- if (!is.null(r$lines)) {
+          # The rules of a family: one line per rule, as the cards draw
+          # them.
+          lss_attr_rule_chunks(r$lines, theme,
+                               label_props = value_descriptor_props,
+                               code_props = rule_code_props,
+                               plain_props = value_label_props)
+        } else if (!is_formula) {
+          lss_compose_chunks(text, value_descriptor_props)
+        } else if (nzchar(text)) {
+          list(flextable::as_chunk(text, props = equation_props))
+        }
+        if (length(chunks) == 0L) {
+          chunks <- list(
+            flextable::as_chunk(theme$empty_marker, props = empty_marker_props)
+          )
+        }
+        ft <- flextable::compose(
+          ft, i = i, j = paste0("Q_", lg),
+          value = do.call(flextable::as_paragraph, chunks)
+        )
+      }
+      next
+    }
+
+    if (identical(kind, "default")) {
+      # A default value: as stored, in the body face, upright, in the text
+      # colour, never read as HTML; the empty marker where a language has
+      # none. Polish merges the language columns when they agree.
+      for (lg in langs) {
+        text <- r$texts[[lg]]
+        chunk <- if (is.null(text) || is.na(text) || !nzchar(trimws(text))) {
+          flextable::as_chunk(theme$empty_marker, props = empty_marker_props)
+        } else {
+          flextable::as_chunk(text, props = value_label_props)
+        }
+        ft <- flextable::compose(
+          ft, i = i, j = paste0("Q_", lg),
+          value = flextable::as_paragraph(chunk)
+        )
       }
       next
     }
@@ -258,7 +412,9 @@ lss_render_table_template <- function(doc, rows, langs, theme,
         r$relevance, theme,
         plain_props = filter_plain_props,
         raw_props = filter_raw_props,
-        show_raw = isTRUE(state$show_raw_filter)
+        show_raw = isTRUE(state$show_raw_filter),
+        label_props = filter_label_props,
+        lines = lss_table_filter_row_lines(r, theme)
       )
     )
     # For non-enumerated types (M/P/N/K/T/S/U/D/...), the implicit
@@ -287,7 +443,63 @@ lss_render_table_template <- function(doc, rows, langs, theme,
   # band, Q-row tint, scale_header tint, widths, etc.).
   ft <- lss_table_template_polish(ft, theme, rows, n_lang = length(langs))
 
+  # The meta columns are chrome, except the column of the variables, which
+  # holds codes; each language column is in its language. The row of a
+  # group's condition or randomization group, of an exclusive option, of
+  # an order note, of the rules of a family and of the defaults of the
+  # options of a multiple choice holds a chrome sentence across the
+  # language columns.
+  note <- vapply(rows, function(r) {
+    isTRUE(r$kind %in% c("group_filter", "group_random", "mc_exclusive",
+                         "order_note")) ||
+      (identical(r$kind, "attr") && !is.null(r$lines)) ||
+      isTRUE(r$chrome_note)
+  }, logical(1L))
+  ft <- lss_proofing_mark(
+    ft, theme,
+    c("chrome", "", "code", "chrome", "chrome", "chrome", "chrome", langs),
+    header = c(rep("chrome", 7L), langs),
+    chrome_rows = which(note)
+  )
+  # A short row is not broken across two pages (lss_apply_cant_split()).
+  ft <- lss_cant_split_mark(ft)
   doc <- flextable::body_add_flextable(doc, ft, align = "left")
+  lss_table_bookmark_groups(doc, rows)
+}
+
+#' Bookmark the group rows of the table just inserted
+#'
+#' The table of contents links each group to `lss_group_bookmark(<index>)`.
+#' flextable has no bookmark chunk, so the bookmark goes into the XML of
+#' the table at the cursor: in the first paragraph of each body row of kind
+#' `"group"` (header rows, which carry `w:tblHeader`, are skipped), in the
+#' form `officer::body_bookmark()` writes. The id derives from the name,
+#' which is unique in the document, so it cannot collide with the uuids
+#' officer gives its own bookmarks.
+#'
+#' @keywords internal
+#' @noRd
+lss_table_bookmark_groups <- function(doc, rows) {
+  ns <- c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+  tbl <- officer::docx_current_block_xml(doc)
+  trs <- xml2::xml_find_all(tbl, "w:tr[not(w:trPr/w:tblHeader)]", ns)
+  for (i in seq_along(rows)) {
+    r <- rows[[i]]
+    if (!identical(r$kind, "group") || is.null(r$group_index)) next
+    p <- xml2::xml_find_first(trs[[i]], ".//w:p", ns)
+    name <- lss_group_bookmark(r$group_index)
+    start <- xml2::read_xml(sprintf(
+      "<w:bookmarkStart xmlns:w=\"%s\" w:id=\"%s\" w:name=\"%s\"/>",
+      ns[["w"]], name, name
+    ))
+    end <- xml2::read_xml(sprintf(
+      "<w:bookmarkEnd xmlns:w=\"%s\" w:id=\"%s\"/>", ns[["w"]], name
+    ))
+    # After the paragraph properties, when there are some.
+    xml2::xml_add_child(p, start,
+                        .where = length(xml2::xml_find_all(p, "w:pPr", ns)))
+    xml2::xml_add_child(p, end)
+  }
   doc
 }
 
@@ -322,44 +534,76 @@ lss_table_text_row <- function(lss, langs, field, kind) {
 #' renderer never has to look at the question structure again:
 #' `no`, `variable` (the LimeSurvey data column, `parent_subq` for
 #' compound subqs), `type_label`, `mandatory_label`, `relevance`,
+#' `group_relevance`, `subq_relevance` (the condition of the
+#' subquestion(s) a row stands for), `array_filter` (the sources of the
+#' array filters of the question, `lss_array_filter_sources()`), `hidden`,
+#' `encrypted` (`lss_question_encrypted()`),
 #' plus pre-extracted texts per language (`parent_text`, `subq_text`,
-#' `help`) and the question/subquestion model objects so the cell
-#' composer can pull the answer scale or the implicit-coding
+#' `help`) and the
+#' question/subquestion model objects so
+#' the cell composer can pull the answer scale or the implicit-coding
 #' descriptor at render time.
 #'
-#' Also advances `state$item_no`, `state$group_index` and
-#' `state$index_entries` so the rest of the document (TOC, Variable
-#' index, navigation) stays consistent with the table layout. The
-#' progress bar is updated at each group boundary.
+#' `no` is the number label read from `state$numbers` (see
+#' `lss_item_label()`): the question's number on a leaf row, on the
+#' parent row of a multiple choice or a ranking and on an "Other" or
+#' comment row; `<question>.<k>` on the k-th row standing for one
+#' subquestion (array row, option, rank position); an en dash throughout
+#' an unnumbered question.
+#'
+#' The group row holds the name of the group in each language as the
+#' author wrote it, with no number: `NA` (printed as the empty marker)
+#' for a language without a name when another language has one,
+#' "Group <gid>" in every column when none has one.
+#'
+#' Also advances `state$group_index`, which names the bookmark of the
+#' group row (`lss_group_bookmark()`), the target of the table of
+#' contents. The progress bar is updated at each group boundary.
 #'
 #' @keywords internal
 #' @noRd
 lss_table_template_rows_for_group <- function(g, langs, theme,
                                               show_help, state,
-                                              show_groups = TRUE) {
+                                              show_groups = TRUE,
+                                              show_group_description = TRUE) {
   chrome <- theme$chrome
   rows <- list()
-  # The group index must still advance even when the row itself is
-  # hidden -- the variable index and audit references depend on it.
+  # The group index advances even when the row itself is hidden, so
+  # that the bookmarks of the groups keep the count of the cards.
   state$group_index <- state$group_index + 1L
   if (isTRUE(show_groups)) {
     # Group row: Field = "Group" label, language columns hold the
-    # localized name prefixed by the running group index.
+    # name as written, NA (the empty marker) where a language has none,
+    # "Group <gid>" in every column when no language has one.
     group_names <- stats::setNames(
       lapply(langs, function(lg) {
-        raw <- if (!is.null(g$names[[lg]])) g$names[[lg]] else NA_character_
-        if (is.null(raw) || is.na(raw) || !nzchar(raw)) {
-          raw <- paste0("Group ", g$gid)
-        }
-        sprintf("%d. %s", state$group_index,
-                lss_strip_group_number_prefix(raw))
+        raw <- g$names[[lg]]
+        if (lss_any_present(list(raw))) raw else NA_character_
       }),
       langs
     )
+    if (!lss_any_present(group_names)) {
+      group_names[] <- list(lss_group_title(g, langs))
+    }
     rows[[length(rows) + 1L]] <- list(
       kind = "group",
-      name_by_lang = group_names
+      name_by_lang = group_names,
+      group_index = state$group_index
     )
+    # The group's condition, when it has one: a row right under the
+    # banner, before the description, drawn like the description row.
+    if (lss_has_condition(g$relevance)) {
+      rows[[length(rows) + 1L]] <- list(
+        kind = "group_filter",
+        relevance = g$relevance
+      )
+    }
+    # Its randomization group, when it is shared: a row after the
+    # condition, drawn like it.
+    shuffled <- lss_group_random_note(g, theme, state$random_groups$groups)
+    if (!is.null(shuffled)) {
+      rows[[length(rows) + 1L]] <- list(kind = "group_random", text = shuffled)
+    }
     # Group description (when the author wrote one): a row right under
     # the banner carrying the localized intro text, mirroring what the
     # cards template renders below the group title. Skipped when every
@@ -368,7 +612,8 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
       v <- if (!is.null(g$descriptions[[lg]])) g$descriptions[[lg]] else NA_character_
       if (is.null(v) || is.na(v)) NA_character_ else as.character(v)
     }, character(1))
-    if (any(!is.na(desc_vals) & nzchar(trimws(desc_vals)))) {
+    if (isTRUE(show_group_description) &&
+        any(!is.na(desc_vals) & nzchar(trimws(desc_vals)))) {
       rows[[length(rows) + 1L]] <- list(
         kind = "group_description",
         text_by_lang = stats::setNames(as.list(desc_vals), langs)
@@ -385,12 +630,22 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
                                 other_q = NULL) {
     list(
       kind = kind, no = no, variable = variable,
+      hidden = lss_question_hidden(q$attributes),
+      encrypted = lss_question_encrypted(q$encrypted),
       type_label = if (identical(kind, "other")) chrome$type_text_other
                    else lss_localized_type_label(q, theme),
       mandatory_label = lss_yes_no(
-        if (identical(kind, "other")) "N" else q$mandatory, theme
+        if (identical(kind, "other")) "N" else q$mandatory, theme,
+        soft = TRUE
       ),
       relevance = q$relevance,
+      group_relevance = q$group_relevance,
+      # A row that stands for one subquestion carries its condition too
+      # (a cell of a two-dimensional array adds its column's below).
+      subq_relevance = if (!is.null(sq)) sq$relevance else NULL,
+      # The array filters of the question, read before a comment row
+      # changes the type of its copy of the question.
+      array_filter = lss_array_filter_sources(q),
       parent_text = stats::setNames(
         lapply(langs, function(lg) q$texts[[lg]]$question), langs
       ),
@@ -412,16 +667,19 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
     # Predefined labelled scales (C/E/Y/G) store no answers in the .lss but
     # carry fixed localizable codes -- list them like a stored scale so the
     # dense table documents the value domain instead of leaving it blank.
+    # Each language column takes the labels in its own language, or in the
+    # chrome language when lssdoc has no strings for it.
     if (length(q$answers) == 0L) {
       labelled <- lss_predefined_labelled(q$type)
       if (is.null(labelled)) return(list())
+      packs <- lapply(langs, lss_builtin_strings, chrome = chrome)
       out <- list()
       for (cl in labelled) {
         out[[length(out) + 1L]] <- list(
           kind = "value",
           code = cl[1],
           labels = stats::setNames(
-            rep(list(chrome[[cl[2]]]), length(langs)), langs
+            lapply(packs, function(p) p[[cl[2]]]), langs
           )
         )
       }
@@ -472,14 +730,84 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
     out
   }
 
-  # An answer / option order annotation row, or NULL when the order is
-  # the (silent) default. `attr` is answer_order (leaf single choice) or
-  # subquestion_order (multiple choice); `field_label` is the row label
-  # shown in the Field column ("Value" / "Options").
-  order_note_row <- function(q, attr, field_label) {
-    note <- lss_answer_order_note(q, theme, attr = attr)
-    if (is.null(note)) return(NULL)
-    list(kind = "order_note", text = note, field_label = field_label)
+  # The attribute rows of `x` (a question or a subquestion): the rows
+  # lss_attr_rows() gives the cards for the attributes of `show_attrs`, in
+  # the same order, each with the name of its attribute (NULL for the rules
+  # of a family), its kind (`attr_kind`), the `lines` of the rules of a
+  # family, `raw` (TRUE for the formula of a computed question, drawn as
+  # written in the code font) and `merge`, TRUE when its text is the same in
+  # every language.
+  attr_rows <- function(x) {
+    lapply(lss_attr_rows(x, langs, theme, state$show_attrs), function(ar) {
+      list(
+        kind = "attr", attribute = ar$attribute, attr_kind = ar$kind,
+        label = ar$label, texts = ar$texts, lines = ar$lines,
+        raw = isTRUE(ar$raw),
+        merge = length(unique(unlist(ar$texts))) == 1L
+      )
+    })
+  }
+
+  # The "Exclusive" row of a row that stands for subquestion `sq`, where
+  # the card of that subquestion prints it (lss_exclusive_text()); an empty
+  # list otherwise.
+  exclusive_rows <- function(q, sq) {
+    text <- lss_exclusive_text(q, sq, chrome)
+    if (is.null(text)) return(list())
+    list(list(kind = "mc_exclusive", text = text))
+  }
+
+  # The "Default value" row of the item (lss_default_row(): the question,
+  # its subquestion `sq`, or its "Other" text), with `merge` TRUE when every
+  # language has the same text; an empty list when it has none.
+  default_rows <- function(q, sq = NULL, other = FALSE) {
+    dr <- lss_default_row(q, langs, theme, state$model$base_language,
+                          sq = sq, other = other)
+    if (is.null(dr)) return(list())
+    list(list(kind = "default", label = dr$label, texts = dr$texts,
+              merge = isTRUE(dr$span_note),
+              chrome_note = isTRUE(dr$chrome_note)))
+  }
+
+  # The "Order" row of question `q` (label item_order), or NULL: the order
+  # of its items (lss_order_note()), then the randomization group of the
+  # question when it is shared (lss_random_group_note()), each closed by a
+  # full stop when another follows.
+  order_note_row <- function(q) {
+    notes <- c(lss_order_note(q, theme),
+               lss_random_group_note(q, theme, state$random_groups$questions))
+    if (length(notes) == 0L) return(NULL)
+    list(kind = "order_note", text = paste(notes, collapse = ". "),
+         field_label = chrome$item_order)
+  }
+
+  # The row of a comment variable, registered in the variable index under
+  # `no`: a short free text (its Value cell takes the token of type S),
+  # with the label "Comment" in the Field column, as on the card of the
+  # comment of a list, never mandatory (a comment field is not, whatever
+  # the question says, as the card of the comment and the "Other" row
+  # print), and without the help of the question. The language
+  # cells hold `texts`, by default the stem (the comment of a list with
+  # comment); the comment of an option of a multiple choice with comments
+  # passes the label of the option, the comment of its "Other" the prompt.
+  # `sq`, the option, adds its condition to the Filter cell. The file count
+  # of a file upload is built the same way, with its own `field`, `type`
+  # (whose token the Value cell takes) and `type_label`.
+  emit_comment_row <- function(q, no, variable, texts = NULL, sq = NULL,
+                               field = chrome$item_comment, type = "S",
+                               type_label = chrome$type_text_short) {
+    state$index_entries[[length(state$index_entries) + 1L]] <- list(
+      code = variable, no = no
+    )
+    cr <- emit_question_row("leaf", no, variable, q = q, sq = sq)
+    cr$q$type <- type
+    cr$q$answers <- list()
+    cr$type_label <- type_label
+    cr$mandatory_label <- lss_yes_no("N", theme)
+    cr$field <- field
+    cr$help <- NULL
+    if (!is.null(texts)) cr$parent_text <- texts
+    cr
   }
 
   # One grouped block for a multiple-choice question: a parent
@@ -487,13 +815,18 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
   # "Y/blank" coding in the Value cell) followed by one row per option
   # carrying that option's FULL variable code -- so the dense table
   # keeps every exported variable on its own findable row -- with the
-  # option label in the language columns. Options are not numbered
-  # individually (one No for the question), but each option variable is
-  # registered in the variable index.
+  # option label in the language columns. The parent row carries the
+  # question's number (`28`), each option row its sub-item number
+  # (`28.1`, `28.2`, ...), and each option variable is registered in the
+  # variable index under that sub-item number. With comments (type P),
+  # each option row and the "Other" row are followed by the row of their
+  # comment variable, at the same number. A multiple choice (type M) with
+  # "Other" has one more option row after those of the survey, the box of
+  # "Other" (`lss_other_checked_variable()`), at the question's number.
   emit_multiple_choice <- function(q) {
+    comments <- identical(q$type, "P")
     out <- list()
-    state$item_no <- state$item_no + 1L
-    parent_no <- state$item_no
+    parent_no <- lss_item_label(state$numbers, q$qid)
     # The parent row is a pure question header: stem, type, filter, but
     # NO variable code and NO value. In this dense table every option
     # row below is a real variable that carries its own name AND its own
@@ -504,78 +837,123 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
     prow <- emit_question_row("leaf", parent_no, "", q = q)
     prow$mc_parent <- TRUE
     out[[length(out) + 1L]] <- prow
+    out <- c(out, attr_rows(q))
+    # The options checked by default: one row for all of them.
+    out <- c(out, default_rows(q))
     # Each option's binary coding token (Y = selected, blank = not).
     # Documented per option, in the Value column, so every variable row
     # is a self-contained dictionary entry (name | value domain | label).
     value_token <- "Y/blank"
-    for (sq in q$subquestions) {
+    for (k in seq_along(q$subquestions)) {
+      sq <- q$subquestions[[k]]
       item_code <- lss_variable_name(q$code, sq$code,
                                      style = theme$variable_names)
+      option_no <- lss_item_label(state$numbers, q$qid, k)
       state$index_entries[[length(state$index_entries) + 1L]] <- list(
-        code = item_code, no = parent_no
+        code = item_code, no = option_no
+      )
+      labels <- stats::setNames(
+        lapply(langs, function(lg) sq$texts[[lg]]$question), langs
       )
       out[[length(out) + 1L]] <- list(
         kind = "mc_option",
+        no = option_no,
         variable = item_code,
         value_token = value_token,
-        labels = stats::setNames(
-          lapply(langs, function(lg) sq$texts[[lg]]$question), langs
+        relevance = sq$relevance,
+        labels = labels
+      )
+      if (comments) {
+        out[[length(out) + 1L]] <- emit_comment_row(
+          q, option_no, lss_comment_variable(q, sq$code, theme$variable_names),
+          texts = labels, sq = sq
         )
-      )
+      }
     }
-    excl <- lss_exclusive_codes(q)
-    if (length(excl) > 0L) {
+    checked <- lss_other_checked_variable(q, theme$variable_names)
+    if (!is.null(checked)) {
+      state$index_entries[[length(state$index_entries) + 1L]] <- list(
+        code = checked, no = parent_no
+      )
       out[[length(out) + 1L]] <- list(
-        kind = "mc_exclusive",
-        text = sprintf(chrome$exclusive_text_fmt, paste(excl, collapse = ", "))
+        kind = "mc_option",
+        no = parent_no,
+        variable = checked,
+        value_token = value_token,
+        labels = lss_other_checked_labels(langs, chrome)
       )
     }
-    onr <- order_note_row(q, "subquestion_order", chrome$item_order)
+    excl <- lss_exclusive_options_text(q, chrome)
+    if (!is.null(excl)) {
+      out[[length(out) + 1L]] <- list(kind = "mc_exclusive", text = excl)
+    }
+    onr <- order_note_row(q)
     if (!is.null(onr)) out[[length(out) + 1L]] <- onr
     if (identical(q$other, "Y")) {
-      state$item_no <- state$item_no + 1L
       item_code <- lss_other_variable(q, theme$variable_names)
       state$index_entries[[length(state$index_entries) + 1L]] <- list(
-        code = item_code, no = state$item_no
+        code = item_code, no = parent_no
       )
       out[[length(out) + 1L]] <- emit_question_row(
-        "other", state$item_no, item_code, q = q, other_q = q
+        "other", parent_no, item_code, q = q, other_q = q
       )
+      if (comments) {
+        out[[length(out) + 1L]] <- emit_comment_row(
+          q, parent_no, lss_comment_variable(q, "other", theme$variable_names),
+          texts = stats::setNames(
+            lapply(langs, function(lg) lss_other_prompt(q, lg, chrome)), langs
+          )
+        )
+      }
     }
     out
   }
 
-  # One grouped block for a ranking question: a parent stem row, one
-  # position column per item (named by the item's answer id, the CSV form
-  # `code[aid]`, carrying its rank), then the rankable items as value rows
-  # (the codes that can appear as a cell's value).
+  # One grouped block for a ranking question: a parent stem row (the
+  # question's number), one row per rank column (named by the rank,
+  # `code[1]`, carrying its rank and its sub-item number `28.1`, `28.2`,
+  # ...; as many as lss_ranking_positions() gives), then the items as value
+  # rows (the codes a rank column can hold).
   emit_ranking <- function(q) {
     out <- list()
-    state$item_no <- state$item_no + 1L
-    prow <- emit_question_row("leaf", state$item_no, "", q = q)
+    parent_no <- lss_item_label(state$numbers, q$qid)
+    prow <- emit_question_row("leaf", parent_no, "", q = q)
     prow$mc_parent <- TRUE
     out[[length(out) + 1L]] <- prow
-    for (i in seq_along(q$answers)) {
-      a <- q$answers[[i]]
-      item_code <- lss_variable_name(q$code, a$aid, style = theme$variable_names)
+    out <- c(out, attr_rows(q))
+    for (i in seq_len(lss_ranking_positions(q))) {
+      item_code <- lss_variable_name(q$code, i, style = theme$variable_names)
+      position_no <- lss_item_label(state$numbers, q$qid, i)
       state$index_entries[[length(state$index_entries) + 1L]] <- list(
-        code = item_code, no = state$item_no
+        code = item_code, no = position_no
       )
       out[[length(out) + 1L]] <- list(
-        kind = "mc_option", variable = item_code, value_token = "",
+        kind = "mc_option", no = position_no,
+        variable = item_code, value_token = "",
         labels = stats::setNames(
           rep(list(sprintf(chrome$item_rank_fmt, i)), length(langs)), langs
         )
       )
     }
-    out <- c(out, emit_values(q$answers))
-    onr <- order_note_row(q, "answer_order", chrome$item_order)
+    # The row of an item carries its own condition, which its Filter cell
+    # prints (lss_table_filter_row_lines()).
+    items <- emit_values(lss_ranking_items(q, langs))
+    for (k in seq_along(items)) {
+      items[[k]]$relevance <- q$subquestions[[k]]$relevance
+    }
+    out <- c(out, items)
+    onr <- order_note_row(q)
     if (!is.null(onr)) out[[length(out) + 1L]] <- onr
     out
   }
 
   for (q in g$questions) {
       info <- lss_type_info(q$type)
+      # The question's own number: leaf row, parent row, "Other" and
+      # comment rows. A row standing for one subquestion gets the sub-item
+      # number `<question>.<k>`, k counting the question's sub-item rows in
+      # the order they are emitted.
+      q_no <- lss_item_label(state$numbers, q$qid)
       if (identical(info$family, "multiple") &&
           length(q$subquestions) > 0L) {
         rows <- c(rows, emit_multiple_choice(q))
@@ -599,6 +977,7 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
         }
         two_d <- !dual_scale &&
           length(unique(vapply(q$subquestions, sq_scale, character(1)))) > 1L
+        k <- 0L
         if (two_d) {
           # Two-dimensional array: rows (scale 0) x columns (scale 1) ->
           # one variable per cell, `parent[row_col]`, with the column label
@@ -606,33 +985,40 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
           rows_sq <- Filter(function(s) sq_scale(s) == "0", q$subquestions)
           cols_sq <- Filter(function(s) sq_scale(s) != "0", q$subquestions)
           for (rsq in rows_sq) for (csq in cols_sq) {
-            state$item_no <- state$item_no + 1L
+            k <- k + 1L
+            sub_no <- lss_item_label(state$numbers, q$qid, k)
             item_code <- lss_variable_name(
               q$code, paste0(rsq$code, "_", csq$code),
               style = theme$variable_names
             )
             state$index_entries[[length(state$index_entries) + 1L]] <- list(
-              code = item_code, no = state$item_no
+              code = item_code, no = sub_no
             )
-            qr <- emit_question_row("subq", state$item_no, item_code,
+            qr <- emit_question_row("subq", sub_no, item_code,
                                     q = q, sq = rsq)
+            qr$subq_relevance <- c(rsq$relevance, csq$relevance)
             qr$scale_header <- stats::setNames(
               lapply(langs, function(lg) csq$texts[[lg]]$question), langs
             )
             rows[[length(rows) + 1L]] <- qr
+            # The attributes of the row subquestion, then the question's,
+            # then the Exclusive row, as on the card of the cell.
+            rows <- c(rows, attr_rows(rsq), attr_rows(q),
+                      exclusive_rows(q, rsq), default_rows(q, rsq))
             rows <- c(rows, emit_value_rows_for(q))
           }
         } else {
         for (sq in q$subquestions) {
           if (dual_scale) {
             for (si in seq_along(q$scales)) {
-              state$item_no <- state$item_no + 1L
+              k <- k + 1L
+              sub_no <- lss_item_label(state$numbers, q$qid, k)
               item_code <- lss_variable_name(q$code, sq$code, si,
                                              theme$variable_names)
               state$index_entries[[length(state$index_entries) + 1L]] <- list(
-                code = item_code, no = state$item_no
+                code = item_code, no = sub_no
               )
-              qr <- emit_question_row("subq", state$item_no, item_code,
+              qr <- emit_question_row("subq", sub_no, item_code,
                                       q = q, sq = sq)
               hdr <- lss_dualscale_header(q, si, langs)
               qr$scale_header <- if (!is.null(hdr)) {
@@ -643,96 +1029,139 @@ lss_table_template_rows_for_group <- function(g, langs, theme,
                 )
               }
               rows[[length(rows) + 1L]] <- qr
+              rows <- c(rows, attr_rows(sq), attr_rows(q),
+                        exclusive_rows(q, sq), default_rows(q, sq))
               rows <- c(rows, emit_values(q$scales[[si]]))
             }
           } else {
-            state$item_no <- state$item_no + 1L
+            k <- k + 1L
+            sub_no <- lss_item_label(state$numbers, q$qid, k)
             item_code <- lss_variable_name(q$code, sq$code,
                                            style = theme$variable_names)
             state$index_entries[[length(state$index_entries) + 1L]] <- list(
-              code = item_code, no = state$item_no
+              code = item_code, no = sub_no
             )
             rows[[length(rows) + 1L]] <- emit_question_row(
-              "subq", state$item_no, item_code, q = q, sq = sq
+              "subq", sub_no, item_code, q = q, sq = sq
             )
+            # The attributes of the subquestion, then the question's, then
+            # the Exclusive row and the default value, as on the card of the
+            # subquestion.
+            rows <- c(rows, attr_rows(sq), attr_rows(q),
+                      exclusive_rows(q, sq), default_rows(q, sq))
             rows <- c(rows, emit_value_rows_for(q))
           }
         }
         }
+        # The order of the subquestions and the randomization group: one
+        # row after the rows of the last subquestion.
+        onr <- order_note_row(q)
+        if (!is.null(onr)) rows[[length(rows) + 1L]] <- onr
         if (identical(q$other, "Y")) {
-          state$item_no <- state$item_no + 1L
           item_code <- lss_other_variable(q, theme$variable_names)
           state$index_entries[[length(state$index_entries) + 1L]] <- list(
-            code = item_code, no = state$item_no
+            code = item_code, no = q_no
           )
           rows[[length(rows) + 1L]] <- emit_question_row(
-            "other", state$item_no, item_code, q = q, other_q = q
+            "other", q_no, item_code, q = q, other_q = q
           )
         }
       } else {
-        state$item_no <- state$item_no + 1L
         state$index_entries[[length(state$index_entries) + 1L]] <- list(
-          code = q$code, no = state$item_no
+          code = q$code, no = q_no
         )
         rows[[length(rows) + 1L]] <- emit_question_row(
-          "leaf", state$item_no, q$code, q = q
+          "leaf", q_no, q$code, q = q
         )
+        rows <- c(rows, attr_rows(q), default_rows(q))
         rows <- c(rows, emit_value_rows_for(q))
-        onr <- order_note_row(q, "answer_order", chrome$item_order)
+        onr <- order_note_row(q)
         if (!is.null(onr)) rows[[length(rows) + 1L]] <- onr
-        # Single-choice "Other" free-text column.
+        # Single-choice "Other" free-text column, then its default text.
         if (identical(q$other, "Y")) {
-          state$item_no <- state$item_no + 1L
           item_code <- lss_other_variable(q, theme$variable_names)
           state$index_entries[[length(state$index_entries) + 1L]] <- list(
-            code = item_code, no = state$item_no
+            code = item_code, no = q_no
           )
           rows[[length(rows) + 1L]] <- emit_question_row(
-            "other", state$item_no, item_code, q = q, other_q = q
+            "other", q_no, item_code, q = q, other_q = q
+          )
+          rows <- c(rows, default_rows(q, other = TRUE))
+        }
+        # List-with-comment (type O) free-text comment column, with the
+        # stem in the language cells.
+        if (identical(q$type, "O")) {
+          rows[[length(rows) + 1L]] <- emit_comment_row(
+            q, q_no, lss_comment_variable(q, style = theme$variable_names)
           )
         }
-        # List-with-comment (type O) free-text comment column.
-        if (identical(q$type, "O")) {
-          state$item_no <- state$item_no + 1L
-          item_code <- lss_variable_name(q$code, "_Ccomment",
-                                         style = theme$variable_names)
-          state$index_entries[[length(state$index_entries) + 1L]] <- list(
-            code = item_code, no = state$item_no
+        # File upload: the column of the number of files uploaded, with the
+        # stem in the language cells.
+        file_count <- lss_file_count_variable(q, theme$variable_names)
+        if (!is.null(file_count)) {
+          rows[[length(rows) + 1L]] <- emit_comment_row(
+            q, q_no, file_count, field = chrome$item_file_count,
+            type = "N", type_label = chrome$type_number
           )
-          cr <- emit_question_row("leaf", state$item_no, item_code, q = q)
-          cr$q$type <- "S"
-          cr$type_label <- chrome$type_text_short
-          rows[[length(rows) + 1L]] <- cr
         }
       }
   }
   rows
 }
 
+#' The lines of the Filter cell of a table row
+#'
+#' The one rule, read by the rendering loop to fill the cell and by
+#' `lss_table_template_polish()` to size the column. A question row
+#' (`leaf`, `subq`, `other`) prints the levels of its question, group and
+#' subquestion(s) and the array filters of its question. An option of a
+#' multiple choice, and an item of a ranking (a `value` row that carries the
+#' `relevance` of its item), print the one line of their own condition, and
+#' nothing without one (the parent row carries the group and question
+#' lines). The value rows of the other types carry no `relevance`: an
+#' answer option has no condition. Every other row leaves the cell empty.
+#'
+#' @return A list of `lss_filter_lines()` lines, or `NULL` when the cell
+#'   stays empty.
+#' @keywords internal
+#' @noRd
+lss_table_filter_row_lines <- function(r, theme) {
+  if (r$kind %in% c("mc_option", "value")) {
+    if (!lss_has_condition(r$relevance)) {
+      return(NULL)
+    }
+    return(lss_filter_lines(NA_character_, NULL, r$relevance, theme))
+  }
+  if (!r$kind %in% c("leaf", "subq", "other")) {
+    return(NULL)
+  }
+  lss_filter_lines(r$relevance, r$group_relevance, r$subq_relevance, theme,
+                   array_filter = r$array_filter)
+}
+
 #' Build the flextable paragraph for the Filter cell of a row (the
 #' table template). Mirrors the meta-table convention from the
-#' cards path: human-readable form on top, raw LimeSurvey expression
-#' beneath in a smaller italic mono.
+#' cards path: the lines of `lss_filter_lines()` one under the other
+#' (the group, question and subquestion levels), each human-readable
+#' form with its raw LimeSurvey expression beneath in a smaller italic
+#' mono when `show_raw`. `lines` defaults to the lines of the three
+#' relevance arguments; the rendering loop passes those of
+#' `lss_table_filter_row_lines()`.
 #' @keywords internal
 #' @noRd
 lss_table_filter_paragraph <- function(relevance, theme,
                                        plain_props, raw_props,
-                                       show_raw = TRUE) {
-  filter_raw <- if (is.null(relevance) || is.na(relevance) ||
-                    !nzchar(relevance)) {
-    "1"
-  } else {
-    lss_strip_outer_parens(relevance)
-  }
-  filter_plain <- lss_humanize_relevance(filter_raw, theme)
-  chunks <- list(flextable::as_chunk(filter_plain, props = plain_props))
-  if (isTRUE(show_raw) && !identical(filter_plain, filter_raw)) {
-    chunks <- c(
-      chunks,
-      list(flextable::as_chunk("\n", props = plain_props)),
-      list(flextable::as_chunk(filter_raw, props = raw_props))
-    )
-  }
+                                       show_raw = TRUE,
+                                       group_relevance = NULL,
+                                       subq_relevance = NULL,
+                                       label_props = plain_props,
+                                       lines = lss_filter_lines(
+                                         relevance, group_relevance,
+                                         subq_relevance, theme
+                                       )) {
+  chunks <- lss_filter_chunks(lines, theme, plain_props = plain_props,
+                              raw_props = raw_props, label_props = label_props,
+                              show_raw = show_raw)
   do.call(flextable::as_paragraph, chunks)
 }
 
@@ -742,18 +1171,21 @@ lss_table_filter_paragraph <- function(relevance, theme,
 #' reviewer can scan the codes column without reading the Question
 #' columns. Conventions:
 #'
-#' * Enumerated answers with sequential integer codes (`1..N`) ->
-#'   the range `1-N` in mono primary (e.g. "1-5", "1-7").
-#' * Enumerated with non-sequential codes -> the codes joined by
-#'   commas in mono primary (e.g. "1, 2, 99").
-#' * Dual-scale arrays -> per-scale summary on its own line
-#'   ("Scale 1: 1-5", "Scale 2: 1-3").
-#' * Implicit codings (multi-choice, yes/no, gender, 5-point) ->
-#'   short fixed token in mono primary ("Y/blank", "Y/N", "M/F",
-#'   "1-5").
-#' * Open-ended types -> descriptor in italic muted ("[num]",
-#'   "[text]", "[date]", "[file]", "[calc]", "[rank]").
-#' * Other item and section rows -> empty cell.
+#' * Enumerated answers, and the labelled predefined scales (yes/no,
+#'   gender, the arrays C and E) -> empty cell: each code has its own
+#'   Value row below.
+#' * Implicit codings (multiple choice, 5-point and 10-point scales) ->
+#'   short fixed token in mono primary ("Y/blank", "1-5", "1-10").
+#' * A cell of an array of numbers that is a list or a checkbox -> the
+#'   token of `lss_number_token()` in the same face ("0-10",
+#'   "0, 5, ..., 20", "1/blank"); a number field takes `[num]` below.
+#' * Open-ended types -> descriptor in italic muted (`[num]`,
+#'   `[text]`, `[date]`, `[file]`, `[calc]`, `[rank]`, and for a map
+#'   question the token of `lss_map_token()`: `[lat;lng]` with
+#'   OpenStreetMap, the six parts with Google Maps, a part not asked for
+#'   left empty, as `[lat;lng;city;;country;]`).
+#' * The "Other" field -> the descriptor of a short free text ("[text]"),
+#'   whatever the type of its question.
 #'
 #' @keywords internal
 #' @noRd
@@ -762,11 +1194,6 @@ lss_table_value_paragraph <- function(row, theme, code_props, descriptor_props) 
   # enumerated code, so the Question row's Value cell stays empty
   # for enumerated types -- only non-enumerated types receive an
   # inline descriptor in the Question row itself.
-  if (identical(row$kind, "other")) {
-    return(flextable::as_paragraph(flextable::as_chunk(
-      "", props = descriptor_props
-    )))
-  }
   # Multiple-choice parent header: not a data column, so it documents no
   # value domain of its own -- each option row below carries its Y/blank
   # token instead.
@@ -775,7 +1202,9 @@ lss_table_value_paragraph <- function(row, theme, code_props, descriptor_props) 
       "", props = descriptor_props
     )))
   }
-  q <- row$q
+  # The "Other" field is a single-line free text: it takes the token of a
+  # short free text (type S), as the comment row of a list with comment.
+  q <- if (identical(row$kind, "other")) list(type = "S") else row$q
   # Enumerated stored answers, and the labelled predefined scales
   # (C/E/Y/G), are documented in their own Value rows below, so the
   # Question row's Value cell stays empty for them.
@@ -802,6 +1231,14 @@ lss_table_value_paragraph <- function(row, theme, code_props, descriptor_props) 
       short_code, props = code_props
     )))
   }
+  # A cell of an array of numbers: the token of its list or of its
+  # checkbox. A number field takes "[num]" below.
+  cell <- lss_number_cell(q)
+  if (!is.null(cell) && !identical(cell$kind, "number")) {
+    return(flextable::as_paragraph(flextable::as_chunk(
+      lss_number_token(cell), props = code_props
+    )))
+  }
   descriptor <- switch(
     EXPR = q$type,
     "N" = "[num]",
@@ -812,6 +1249,7 @@ lss_table_value_paragraph <- function(row, theme, code_props, descriptor_props) 
     "U" = "[text]",
     ";" = "[text]",
     "Q" = "[text]",
+    "J" = lss_map_token(q),
     "D" = "[date]",
     "*" = "[calc]",
     "R" = "[rank]",
@@ -847,13 +1285,13 @@ lss_table_value_codes <- function(answers) {
 #' Build the flextable paragraph for one Question cell (one row,
 #' one language).
 #'
-#' Stacks the question stem, the subquestion label (compound rows),
-#' the help text (when present and `show_help`), and the response
-#' modalities (the answer scale or the implicit-coding descriptor).
-#' Each layer has its own typography: stem in the body color at
-#' question size, subq in the same size but italic to distinguish,
-#' help small and gray, answer codes in mono primary, answer labels
-#' in body text.
+#' Stacks the question stem (or the prompt of the "Other" field), the
+#' subquestion label (compound rows) and the help text (when present and
+#' `show_help`), each on its own line, each with the formatting of the
+#' author (`lss_compose_chunks()`). Each layer has its own typography:
+#' stem in the body color, subq in the same size but italic to
+#' distinguish, help muted italic; inside an italic layer an italic of
+#' the author is set upright.
 #' @keywords internal
 #' @noRd
 lss_table_question_paragraph <- function(row, lg, theme, show_help,
@@ -877,25 +1315,56 @@ lss_table_question_paragraph <- function(row, lg, theme, show_help,
   br <- function() {
     flextable::as_chunk("\n", props = plain())
   }
+  # A literal chunk in `props` (quotation marks, parentheses, the empty
+  # marker, the hidden note), as a list of one chunk.
+  lit <- function(text, props) {
+    list(flextable::as_chunk(text, props = props))
+  }
+  # The chunks of a text of the author in `props`, its formatting kept
+  # (lss_compose_chunks(): in a part set in italic, an italic of the author
+  # is set upright).
+  runs <- function(html, props) {
+    lss_compose_chunks(html, props)
+  }
+  present <- function(text) {
+    !is.null(text) && !is.na(text) && nzchar(trimws(text))
+  }
 
   chunks <- list()
-  add_text <- function(text, props) {
-    if (is.null(text) || is.na(text) || !nzchar(trimws(text))) return()
-    chunks[[length(chunks) + 1L]] <<- flextable::as_chunk(text, props = props)
-  }
-  add_line <- function(text, props) {
-    if (is.null(text) || is.na(text) || !nzchar(trimws(text))) return()
+  # A line of the cell: the chunks `cs`, after a break when the cell
+  # already holds a line.
+  add_line <- function(cs) {
+    if (length(cs) == 0L) return()
     if (length(chunks) > 0L) chunks[[length(chunks) + 1L]] <<- br()
-    add_text(text, props)
+    chunks <<- c(chunks, cs)
+  }
+  # One part of the cell (stem, subquestion, help) on its line: `text`, the
+  # part in this language as plain text, says whether it is there, `cs`
+  # are its chunks. When this language lacks it and another language of
+  # the document has it (`all_langs`, the part in every language as plain
+  # text), the empty marker takes its place, in `marker_props`: the rule of
+  # the cards, where a row that one language fills shows the marker in the
+  # empty cells of the others (lss_compose()).
+  add_part <- function(text, cs, all_langs, marker_props) {
+    if (present(text)) {
+      add_line(cs)
+    } else if (lss_any_present(all_langs)) {
+      add_line(lit(theme$empty_marker, marker_props))
+    }
+  }
+  flat <- function(x) {
+    lapply(x, function(v) if (is.null(v)) NULL else lss_html_to_text(v))
   }
 
   # Question stem (parent for compound rows, leaf question for leaf
-  # rows). For the Other item the customized "Other:" prompt
+  # rows). For the Other item the prompt of the "Other:" field
   # replaces the stem.
   if (identical(row$kind, "other")) {
-    add_text(lss_table_other_prompt(row$other_q, lg), plain())
+    add_line(runs(lss_other_prompt(row$other_q, lg, theme$chrome), plain()))
   } else {
-    add_text(lss_html_to_text(row$parent_text[[lg]]), plain())
+    add_part(lss_html_to_text(row$parent_text[[lg]]),
+             runs(row$parent_text[[lg]], plain()),
+             flat(row$parent_text), plain(color = theme$color_muted))
   }
 
   # Subquestion label below the stem (compound rows only), in italic so
@@ -904,31 +1373,50 @@ lss_table_question_paragraph <- function(row, lg, theme, show_help,
   # a 2-D array column -- is appended in parentheses ("Parliament (Trust)",
   # "Trying new things (Today)"), with no empty parentheses when absent.
   if (identical(row$kind, "subq")) {
-    s <- lss_html_to_text(row$subq_text[[lg]])
-    f <- if (!is.null(row$scale_header)) {
-      lss_html_to_text(row$scale_header[[lg]])
-    } else {
-      ""
+    subq_line <- function(l) {
+      s <- lss_html_to_text(row$subq_text[[l]])
+      f <- if (!is.null(row$scale_header)) {
+        lss_html_to_text(row$scale_header[[l]])
+      } else {
+        ""
+      }
+      s_ok <- !is.na(s) && nzchar(trimws(s))
+      f_ok <- !is.na(f) && nzchar(trimws(f))
+      if (f_ok) {
+        if (s_ok) paste0(s, " (", f, ")") else f
+      } else {
+        s
+      }
     }
-    s_ok <- !is.na(s) && nzchar(trimws(s))
-    f_ok <- !is.na(f) && nzchar(trimws(f))
-    txt <- if (f_ok) {
-      if (s_ok) paste0(s, " (", f, ")") else f
+    # The same line in chunks: the subquestion and the facet with their
+    # formatting, the parentheses in the props of the line.
+    sq_props <- plain(size = size_sq, italic = TRUE)
+    sq_html <- row$subq_text[[lg]]
+    f_html <- if (!is.null(row$scale_header)) row$scale_header[[lg]] else NULL
+    sq_cs <- if (present(lss_html_to_text(f_html))) {
+      if (present(lss_html_to_text(sq_html))) {
+        c(runs(sq_html, sq_props), lit(" (", sq_props), runs(f_html, sq_props),
+          lit(")", sq_props))
+      } else {
+        runs(f_html, sq_props)
+      }
     } else {
-      s
+      runs(sq_html, sq_props)
     }
-    add_line(txt, plain(size = size_sq, italic = TRUE))
+    add_part(subq_line(lg), sq_cs,
+             lapply(names(row$subq_text), subq_line),
+             plain(size = size_sq, color = theme$color_muted, italic = TRUE))
   }
 
-  # Help (optional), small muted italic.
+  # Help (optional), small muted italic, between the quotation marks of the
+  # language of the column (lss_quote_marks()).
   if (isTRUE(show_help) && !identical(row$kind, "other")) {
-    help_text <- lss_html_to_text(row$help[[lg]])
-    if (!is.null(help_text) && !is.na(help_text) && nzchar(trimws(help_text))) {
-      add_line(
-        paste0("\u00AB ", help_text, " \u00BB"),
-        plain(size = size_h, color = theme$color_muted, italic = TRUE)
-      )
-    }
+    help_props <- plain(size = size_h, color = theme$color_muted, italic = TRUE)
+    quote <- lss_quote_marks(lg)
+    add_part(lss_html_to_text(row$help[[lg]]),
+             c(lit(quote[[1L]], help_props), runs(row$help[[lg]], help_props),
+               lit(quote[[2L]], help_props)),
+             flat(row$help), help_props)
   }
 
   if (length(chunks) == 0L) {
@@ -937,53 +1425,72 @@ lss_table_question_paragraph <- function(row, lg, theme, show_help,
       props = plain(color = theme$color_muted)
     ))
   }
+
+  # A question hidden from respondents says so on a last muted italic
+  # line of the cell, in the chrome language, like the help line above.
+  # A question stored encrypted says so on a line of its own, the same,
+  # under the hidden one when it has both, as on the band of its card.
+  if (isTRUE(row$hidden)) {
+    add_line(lit(theme$chrome$item_hidden,
+                 plain(color = theme$color_muted, italic = TRUE)))
+  }
+  if (isTRUE(row$encrypted)) {
+    add_line(lit(theme$chrome$item_encrypted,
+                 plain(color = theme$color_muted, italic = TRUE)))
+  }
   do.call(flextable::as_paragraph, chunks)
 }
 
-#' Resolve the customized prompt of the LimeSurvey "Other:" input
-#' for a language, or fall back to a generic "Other:" label.
+#' Text of the No cell of a table row: the number label, or empty when
+#' the row carries none (`NULL` or `NA`)
 #' @keywords internal
 #' @noRd
-lss_table_other_prompt <- function(q, lg) {
-  if (is.null(q$attributes) || nrow(q$attributes) == 0L) return("Other:")
+lss_table_no_cell <- function(no) {
+  if (is.null(no) || length(no) == 0L || is.na(no[1])) "" else as.character(no[1])
+}
+
+#' The label of the box of "Other" of a multiple choice, by language
+#'
+#' The built-in label `value_other_checked` in the language of each
+#' column of `langs`, or in the chrome language when lssdoc has no strings
+#' for it (`lss_builtin_strings()`). Shared by the cards and the table
+#' layouts.
+#' @param langs Character: the languages of the document.
+#' @param chrome The chrome strings of the document.
+#' @return A list of strings named by `langs`.
+#' @keywords internal
+#' @noRd
+lss_other_checked_labels <- function(langs, chrome) {
+  stats::setNames(lapply(langs, function(lg) {
+    lss_builtin_strings(lg, chrome)$value_other_checked
+  }), langs)
+}
+
+#' The prompt of the LimeSurvey "Other:" input in one language
+#'
+#' The `other_replace_text` of the question for `lg`, else its row
+#' without a language, else the default prompt of LimeSurvey
+#' (`value_other_prompt`) in `lg`, or in the chrome language when lssdoc
+#' has no strings for `lg` (`lss_builtin_strings()`). Shared by the
+#' cards and the table layouts.
+#' @param q A question of the model.
+#' @param lg Length-one character: the language of the column.
+#' @param chrome The chrome strings of the document.
+#' @keywords internal
+#' @noRd
+lss_other_prompt <- function(q, lg, chrome) {
+  default <- lss_builtin_strings(lg, chrome)$value_other_prompt
+  if (is.null(q$attributes) || nrow(q$attributes) == 0L) return(default)
   attrs <- q$attributes[q$attributes$attribute == "other_replace_text", ,
                         drop = FALSE]
-  if (nrow(attrs) == 0L) return("Other:")
+  if (nrow(attrs) == 0L) return(default)
   lang_hit <- attrs$value[attrs$language == lg]
   if (length(lang_hit) > 0L && nzchar(trimws(lang_hit[1]))) return(lang_hit[1])
   empty_lang <- attrs$value[!nzchar(attrs$language)]
   if (length(empty_lang) > 0L && nzchar(trimws(empty_lang[1]))) {
     return(empty_lang[1])
   }
-  "Other:"
-}
-
-#' Implicit-coding text for a question with no enumerated answers.
-#' Mirrors the language map of `lss_value_implicit_row()` but
-#' returns the descriptor as a single string suitable for
-#' embedding inside a Question cell.
-#' @keywords internal
-#' @noRd
-lss_table_implicit_value_text <- function(q, theme) {
-  chrome <- theme$chrome
-  switch(
-    q$type,
-    "M" = chrome$value_multi_y_blank,
-    "P" = chrome$value_multi_y_blank_with_comment,
-    "Y" = chrome$value_yes_no,
-    "G" = chrome$value_gender,
-    "5" = chrome$value_5point,
-    "N" = chrome$value_numeric_input,
-    "K" = chrome$value_numeric_input,
-    "S" = chrome$value_free_text_short,
-    "T" = chrome$value_free_text,
-    "U" = chrome$value_free_text,
-    "D" = chrome$value_date_input,
-    "*" = chrome$value_computed,
-    "R" = chrome$value_ranking,
-    "|" = chrome$value_file_upload,
-    NULL
-  )
+  default
 }
 
 #' Apply the visual polish (band, borders, widths, section-row
@@ -1078,12 +1585,25 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
   # are the primary content of the table). Short header labels
   # are allowed to wrap to two lines ("Single | choice") -- the
   # visual cost is small and the question-column gain is large.
-  #   Field     0.62  - "Welcome" (7) and "Question" (8) fit on
-  #                     one line; longer localized labels
-  #                     ("Description", 11) wrap.
-  #   No        0.30  - 3 digits in 11 pt body font ("999" max).
-  #   Variable  1.30  - common `parent_subq` codes fit on a single
-  #                     11 pt Consolas line; codes >14 chars wrap.
+  #   Field     0.62  - the minimum: "Welcome" (7) and "Question" (8)
+  #                     fit on one line. Wider when the widest word of a
+  #                     label of this table needs it ("Commentaire",
+  #                     "Reihenfolge"), so that a label never breaks
+  #                     inside a word (lss_table_field_width(), bold at
+  #                     the body size); meta_w grows by the same amount,
+  #                     taken from the language columns.
+  #   No        0.30  - the minimum. Wider when the widest label of this
+  #                     table needs it (lss_no_width() at the body size,
+  #                     with the 3 pt padding on each side); meta_w grows
+  #                     by the same amount, taken from the language
+  #                     columns.
+  #   Variable  1.30  - the minimum: half of the names of the demo need
+  #                     0.93 in or less, nine in ten 1.29 in or less (bold
+  #                     body font at the body size). Wider when the widest
+  #                     name of this table needs it, so that a name never
+  #                     breaks inside the word (lss_filter_label_width(),
+  #                     bold at the body size, with the 3 pt padding on
+  #                     each side), within the cap below.
   #   Type      0.62  - one-word labels ("Computed", "Number",
   #                     "Display", "Ranking") stay on one line
   #                     ("Computed", 8 chars at 8 pt, needs ~0.50 in
@@ -1095,14 +1615,28 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
   #                     (`meta_mandatory_short`); the widest
   #                     localized variant ("Pflicht", 7 chars at
   #                     8 pt bold ~0.42 in) fits with thin margin.
-  #   Filter    0.58  - editorial default (show_raw_filter = FALSE)
-  #                     shows only the plain form; "All" fits, and a
-  #                     real condition (`workstatus = 1`) wrapped
-  #                     already at 0.65, so ceding 0.07 in to Type
-  #                     costs nothing visible.
+  #   Filter    0.58  - the minimum: "All" fits, and a real condition
+  #                     (`workstatus = 1`) wrapped already at 0.65, so
+  #                     ceding 0.07 in to Type costs nothing visible.
+  #                     Wider when the widest level label this table
+  #                     prints ("Subquestion:") needs it, so that it
+  #                     never breaks inside a word
+  #                     (lss_filter_label_width() at the size of the
+  #                     label, with the 3 pt padding on each side);
+  #                     meta_w grows by the same amount, taken from the
+  #                     language columns. Wider again when a word of the
+  #                     conditions it prints needs it (the plain text of
+  #                     each line, regular at theme$size_meta), with what
+  #                     the Variable column leaves of the cap. The raw
+  #                     expression of show_raw_filter is not counted: it
+  #                     is code, and it breaks where the column ends.
   #   Value     0.55  - 1-3 digit codes in 11 pt Consolas bold
   #                     ("1", "12", "999").
-  # Total meta = 4.47; the language columns split the remaining width.
+  # Total meta = 4.47 at the minimum widths of Field, No and Filter; the
+  # language columns split the remaining width. The Variable and the Filter
+  # columns grow for their words by at most 15% of the room the language
+  # columns have before that growth, the Variable column served first
+  # (lss_grow_columns()); beyond it a word breaks.
   # The total follows the page orientation (theme$content_width_in: 6.30 in
   # portrait, 9.72 in A4 landscape, 14.56 in A3) and NEVER the language
   # count -- four languages fit on an A4 portrait page; reach for landscape
@@ -1110,15 +1644,50 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
   # 0.40 in floor is a hard legibility minimum (the body font already steps
   # down to 7 pt from three languages on); if it binds, the page format is
   # too narrow for that many languages and landscape is the fix.
-  meta_w <- 0.62 + 0.30 + 1.30 + 0.62 + 0.50 + 0.58 + 0.55
+  no_labels <- vapply(rows, function(r) lss_table_no_cell(r$no), character(1L))
+  no_w <- max(0.30, lss_no_width(no_labels, body_size, 6))
+  # The labels as the Filter cells print them, without the condition, at
+  # the size and weight of their chunk (filter_label_props: body font,
+  # theme$size_meta, regular).
+  fmt <- theme$chrome$filter_level_fmt
+  filter_lines <- lapply(rows, lss_table_filter_row_lines, theme = theme)
+  filter_labels <- unlist(lapply(filter_lines, function(lines) {
+    lines <- Filter(function(ln) !is.null(ln$label), lines)
+    vapply(lines, function(ln) {
+      trimws(sprintf(fmt, ln$label, ""))
+    }, character(1L))
+  }))
+  filter_w <- max(0.58, lss_filter_label_width(
+    filter_labels, theme$font_body, theme$size_meta, 6
+  ))
+  # The labels of the Field column as the body prints them.
+  kinds <- vapply(rows, function(r) as.character(r$kind), character(1L))
+  field_w <- lss_table_field_width(ft$body$dataset$Field, kinds, theme,
+                                   body_size)
+  meta_w <- field_w + no_w + 1.30 + 0.62 + 0.50 + filter_w + 0.55
   total_w <- theme$content_width_in
+  # What the widest name and the widest word of a condition need: the
+  # names in bold at the body size, the plain text of the conditions
+  # regular at theme$size_meta (filter_plain_props).
+  filter_plain <- unlist(lapply(filter_lines, function(lines) {
+    vapply(lines, function(ln) as.character(ln$plain), character(1L))
+  }))
+  needs <- c(
+    lss_filter_label_width(ft$body$dataset$Variable, theme$font_body,
+                           body_size, 6, bold = TRUE),
+    lss_filter_label_width(filter_plain, theme$font_body, theme$size_meta, 6)
+  )
+  grown <- lss_grow_columns(c(1.30, filter_w), needs, total_w - meta_w)
+  variable_w <- grown[[1]]
+  filter_w <- grown[[2]]
+  meta_w <- field_w + no_w + variable_w + 0.62 + 0.50 + filter_w + 0.55
   lang_w <- max((total_w - meta_w) / max(n_lang, 1L), 0.40)
-  ft <- flextable::width(ft, j = "Field",     width = 0.62, unit = "in")
-  ft <- flextable::width(ft, j = "No",        width = 0.30, unit = "in")
-  ft <- flextable::width(ft, j = "Variable",  width = 1.30, unit = "in")
+  ft <- flextable::width(ft, j = "Field",     width = field_w, unit = "in")
+  ft <- flextable::width(ft, j = "No",        width = no_w, unit = "in")
+  ft <- flextable::width(ft, j = "Variable",  width = variable_w, unit = "in")
   ft <- flextable::width(ft, j = "Type",      width = 0.62, unit = "in")
   ft <- flextable::width(ft, j = "Mandatory", width = 0.50, unit = "in")
-  ft <- flextable::width(ft, j = "Filter",    width = 0.58, unit = "in")
+  ft <- flextable::width(ft, j = "Filter",    width = filter_w, unit = "in")
   ft <- flextable::width(ft, j = "Value",     width = 0.55, unit = "in")
   for (idx in seq_len(n_lang)) {
     ft <- flextable::width(ft, j = 7L + idx, width = lang_w, unit = "in")
@@ -1127,22 +1696,26 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
   # Row-type indices for selective styling. The hierarchy is
   # group (most saturated) > question (zebra) > value (white);
   # welcome / endtext sit outside the data flow with accent borders.
-  kinds <- vapply(rows, function(r) as.character(r$kind), character(1L))
   group_idx        <- which(kinds == "group")
   group_desc_idx   <- which(kinds == "group_description")
+  group_filter_idx <- which(kinds %in% c("group_filter", "group_random"))
   question_idx     <- which(kinds %in% c("leaf", "subq", "other"))
   scale_header_idx <- which(kinds == "scale_header")
   welcome_idx      <- which(kinds %in% c("welcome", "endtext", "description"))
   exclusive_idx    <- which(kinds == "mc_exclusive")
   order_note_idx   <- which(kinds == "order_note")
+  attr_merge_idx   <- which(kinds %in% c("attr", "default") &
+                              vapply(rows, function(r) isTRUE(r$merge), logical(1L)))
 
   # Annotation rows (exclusive-option note, answer / option order note)
   # carry the same chrome sentence in every language column (a structural
   # annotation, not a translation), so merge the language columns into one
   # spanning cell -- the note shows once across the content width instead
-  # of being repeated per language.
+  # of being repeated per language. An attribute row is merged when its
+  # text is the same in every language (a formula, a suffix "cm").
   if (n_lang > 1L) {
-    for (ei in c(exclusive_idx, order_note_idx)) {
+    for (ei in c(exclusive_idx, order_note_idx, group_filter_idx,
+                 attr_merge_idx)) {
       ft <- flextable::merge_at(ft, i = ei, j = lang_j, part = "body")
     }
   }
@@ -1183,7 +1756,7 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
   # Group description rows: same band tint as the group banner above so
   # the two read as a single section block; lighter padding since the
   # intro text follows the title directly.
-  for (gd in group_desc_idx) {
+  for (gd in c(group_desc_idx, group_filter_idx)) {
     ft <- flextable::bg(ft, i = gd, bg = theme$color_band, part = "body")
     ft <- flextable::padding(ft, i = gd, padding.top = 4, padding.bottom = 6,
                              padding.left = 4, padding.right = 4,
@@ -1206,10 +1779,131 @@ lss_table_template_polish <- function(ft, theme, rows, n_lang) {
                              part = "body")
   }
 
+  # Rows a page break must not separate from the row under them
+  # (lss_table_keep_rows()): every paragraph of their cells gets w:keepNext.
+  keep <- which(lss_table_keep_rows(rows))
+  if (length(keep) > 0L) {
+    ft <- flextable::keep_with_next(ft, i = keep, value = TRUE, part = "body")
+  }
+
   ft
 }
 
+#' The rows of the table kept with the row under them
+#'
+#' So that a page break does not separate them. The table reads as blocks:
+#' the row of a question or of a subquestion (kinds `leaf` and `subq`) and
+#' the rows under it, down to the next such row. Those are its attributes,
+#' its default value, its values or its options, its notes, its "Other"
+#' field, and the row of a comment or of a file count (a `leaf` row with a
+#' `field` of its own), which goes with the row above it. Kept with the row
+#' under them:
+#'
+#' * the rows of a group (its banner, its condition, its randomization
+#'   group and its description), each with the next one, down to the first
+#'   row of its first question;
+#' * the first row of a block, with the second;
+#' * the row above the last row of a block, so that the last row does not
+#'   open a page alone;
+#' * the row above the row of a comment or of a file count: the option of
+#'   a multiple choice with comments stays with its comment;
+#' * the row of a scale (kind `scale_header`, "Value (scale 1)" of a
+#'   dual-scale array), with the first value under it, so that it does not
+#'   end a page away from the values it heads.
+#'
+#' Two blocks are never kept together: each row of an array without values
+#' is a block, and a page break may fall between any two of them. The
+#' welcome, the description and the end text belong to no block. The last
+#' row of the table is never kept.
+#'
+#' @param rows The rows of the table, in order.
+#' @return A logical vector, one value per row.
+#' @keywords internal
+#' @noRd
+lss_table_keep_rows <- function(rows) {
+  n <- length(rows)
+  if (n == 0L) {
+    return(logical(0))
+  }
+  kinds <- vapply(rows, function(r) as.character(r$kind), character(1L))
+  group_kinds <- c("group", "group_filter", "group_random",
+                   "group_description")
+  outside <- kinds %in% c(group_kinds, "welcome", "endtext", "description")
+  # A block opens at the row of a question or of a subquestion. The row of
+  # a comment or of a file count carries a `field` and opens none.
+  comment <- kinds == "leaf" &
+    !vapply(rows, function(r) is.null(r$field), logical(1L))
+  opens <- kinds %in% c("leaf", "subq") & !comment
+  block <- cumsum(opens | outside)
+  block[outside] <- NA_integer_
+  # Is the next row in the same block?
+  same_next <- c(!is.na(block[-n]) & !is.na(block[-1L]) &
+                   block[-n] == block[-1L], FALSE)
+  # Is the row the first of its block? Is the next row the last of it, or
+  # a comment?
+  first <- c(TRUE, !same_next[-n])
+  next_is_last <- c(!same_next[-1L], FALSE)
+  next_comment <- c(comment[-1L], FALSE)
+  keep <- kinds %in% group_kinds |
+    (same_next & (first | next_is_last | next_comment |
+                    kinds == "scale_header"))
+  keep[n] <- FALSE
+  keep
+}
+
 # Helpers ----------------------------------------------------------
+
+#' Width of the Field column of the table, in inches
+#'
+#' 0.62 in, or more when the widest word of a label needs it, so that no
+#' label breaks inside a word. The labels are measured as the body prints
+#' them (body font, bold, `size`) by `lss_filter_label_width()`, with the
+#' left and right padding of their row: 4 pt on each side for the rows of a
+#' group, the description, the welcome and the end text, 3 pt for the
+#' others.
+#'
+#' @param labels The texts of the Field column, one per body row.
+#' @param kinds The kinds of the rows, in the same order.
+#' @param size The size of the body, in points.
+#' @param measure Passed to `lss_filter_label_width()`.
+#' @keywords internal
+#' @noRd
+lss_table_field_width <- function(labels, kinds, theme, size, measure = NULL) {
+  wide <- kinds %in% c("group", "description", "welcome", "endtext")
+  need <- function(x, padding) {
+    lss_filter_label_width(x, theme$font_body, size, padding,
+                           measure = measure, bold = TRUE)
+  }
+  max(0.62, need(labels[!wide], 6), need(labels[wide], 8))
+}
+
+#' Widths of columns that follow their content, within a budget
+#'
+#' Each column keeps its width, or gets the width its widest word needs.
+#' The extra width comes from the language columns and is capped: the
+#' columns take together at most `share` of `room`, the width the language
+#' columns have before the growth. The columns are served in their order,
+#' each taking what it needs from what the ones before it left. Beyond the
+#' cap a word breaks.
+#'
+#' @param widths The widths of the columns, in inches.
+#' @param needs What the widest word of each column needs, in inches, in
+#'   the same order.
+#' @param room The width of the language columns before the growth, in
+#'   inches; no growth when it is not positive.
+#' @param share The part of `room` the columns may take together.
+#' @return `widths`, each one grown.
+#' @keywords internal
+#' @noRd
+lss_grow_columns <- function(widths, needs, room, share = 0.15) {
+  budget <- max(0, share * room)
+  for (j in seq_along(widths)) {
+    extra <- min(max(0, needs[[j]] - widths[[j]]), budget)
+    widths[[j]] <- widths[[j]] + extra
+    budget <- budget - extra
+  }
+  widths
+}
 
 #' Replace `NULL` or empty strings with a fallback. Used inside the
 #' rich-cell composer to avoid `as_chunk(NA)` or `as_chunk(NULL)`

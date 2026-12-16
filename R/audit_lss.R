@@ -17,9 +17,16 @@
 #'   causes subtle bugs in the data export).
 #' * **Missing options for the type** -- a question whose type requires
 #'   answer options or subquestions but has none (per the type taxonomy).
-#' * **Forward filter references** -- a relevance expression that names
-#'   a variable appearing at or after the filtered question (the value
-#'   is not yet collected when the filter is evaluated).
+#' * **Forward filter references** -- a filter that names a variable not
+#'   yet collected when LimeSurvey evaluates it: the condition of a group
+#'   that names a variable of the group or of a later one, the condition
+#'   of a question that names a variable of the question or of a later
+#'   one, the condition of a subquestion that names a variable of a later
+#'   question, and an array filter whose source is the question itself or
+#'   a later one. The names are read whatever the form of the condition,
+#'   with or without the `.NAOK` suffix, and the check knows the names the
+#'   Expression Manager gives the variables: `Q`, `Q_SQ` for a
+#'   subquestion, `Q_1` for the first rank of a ranking.
 #' * **Array-scale inconsistencies** -- an array (single or dual) whose
 #'   subquestions reference a `scale_id` that has no answer options, or
 #'   vice versa.
@@ -46,7 +53,10 @@
 #' audit_lss(demo)
 #' @export
 audit_lss <- function(input) {
-  lss <- lss_resolve_input(input)
+  # The checks that read the tables (codes with a space, orphans) see the
+  # survey in the form the model does: the items of a ranking as
+  # subquestions, a short text with the map option as a map question.
+  lss <- lss_current_form(lss_resolve_input(input))
 
   langs <- lss$languages
   model <- lss_model(lss, languages = langs)
@@ -162,10 +172,10 @@ audit_lss <- function(input) {
   # export (column names match exactly, including the whitespace).
   lss_audit_whitespace_codes(findings, lss)
 
-  # Forward references in routing filters: a question's relevance
-  # expression mentions a variable that appears LATER in the survey,
-  # which means the answer is not yet collected when the filter is
-  # evaluated. Almost always a survey-design bug.
+  # Forward references in routing filters: the condition of a group, a
+  # question or a subquestion, or an array filter, names a variable whose
+  # answer is not yet collected when the filter is evaluated. Almost
+  # always a survey-design bug.
   lss_audit_forward_refs(findings, model)
 
   # Array-scale consistency: every subquestion of a given array
@@ -346,64 +356,233 @@ lss_audit_whitespace_codes <- function(findings, lss) {
   invisible()
 }
 
-#' Flag relevance expressions that reference a variable appearing at or
-#' after the filtered question.
+#' The names of a question that a condition can use
 #'
-#' The reviewer almost always reads "filter references later variable"
-#' as a design bug: the answer is not yet collected when the filter is
-#' evaluated. We resolve references against question codes AND
-#' subquestion codes (in both the bare form `SQ1` and the parent
-#' `parent_SQ1` form), so a filter on a subq that lives in an earlier
-#' question does not trigger a false positive.
+#' The variables the Expression Manager of LimeSurvey 7.14.0 knows for a
+#' question: one per field of `createFieldMap()`
+#' (`application/helpers/common_helper.php`), named `$varName`, the code of
+#' the question followed by `_` and the `aid` of the field
+#' (`application/helpers/expressions/em_manager_helper.php`, l. 3671-3771).
+#' By type:
+#' * every question: `Q` itself. It is the field without `aid` of a
+#'   question without subquestions, of a file upload and of a ranking (the
+#'   whole answer). A type with subquestions has no such field, and a
+#'   condition names the whole question by its code in `that.Q.NAOK`,
+#'   which stands for each of its subquestions (`GetAllVarNamesForQ()`,
+#'   em_manager_helper.php);
+#' * a list (`L`, `!`) with "Other": `Q_other`; a list with comment (`O`):
+#'   `Q_comment`; a file upload (`|`): `Q_filecount`;
+#' * the types with one answer per subquestion (`A`, `B`, `C`, `E`, `F`,
+#'   `H`, `K`, `M`, `P`, `Q`): `Q_SQ` for each subquestion; with "Other"
+#'   (`M`, `P`): `Q_other`; a multiple choice with comments (`P`):
+#'   `Q_SQcomment` for each subquestion and `Q_othercomment` with "Other";
+#' * a dual scale (`1`): `Q_SQ_0` and `Q_SQ_1`, the scale counted from 0;
+#' * an array of numbers or of texts (`:`, `;`): `Q_ROW_COL` for each row
+#'   (scale 0) and each column (scale 1);
+#' * a ranking (`R`): `Q_1` to `Q_n`, one per rank, `n` from
+#'   `lss_ranking_positions()`.
+#' A bare subquestion code is never a name, nor is the code of an item of
+#' a ranking (a value of a rank). The field of the box of
+#' "Other" of a multiple choice (`otherchecked`) is skipped by the
+#' Expression Manager (em_manager_helper.php, l. 3527-3530).
+#'
+#' @return A character vector of names, in the underscore style of
+#'   `lss_variable_name()`.
+#' @keywords internal
+#' @noRd
+lss_condition_names <- function(q) {
+  type <- as.character(q$type)[1]
+  name <- function(part, scale = NULL) {
+    if (!length(part)) return(character(0))
+    lss_variable_name(q$code, part, scale, style = "underscore")
+  }
+  other <- identical(q$other, "Y")
+  # The codes of the subquestions on one scale (a missing scale is 0).
+  sq_code <- vapply(q$subquestions, function(s) as.character(s$code), "")
+  sq_scale <- vapply(q$subquestions, function(s) {
+    as.character(s$scale_id %||% "0")
+  }, "")
+  sq_scale[is.na(sq_scale)] <- "0"
+  codes <- function(scale) sq_code[sq_scale == scale]
+  per_sq <- c("A", "B", "C", "E", "F", "H", "K", "M", "P", "Q")
+  fields <- if (type %in% per_sq) {
+    sq <- codes("0")
+    c(name(sq),
+      if (other && type %in% c("M", "P")) name("other"),
+      if (identical(type, "P") && length(sq)) name(paste0(sq, "comment")),
+      if (other && identical(type, "P")) name("othercomment"))
+  } else if (identical(type, "1")) {
+    sq <- codes("0")
+    c(name(sq, 0L), name(sq, 1L))
+  } else if (type %in% c(":", ";")) {
+    name(as.vector(outer(codes("0"), codes("1"), paste, sep = "_")))
+  } else if (identical(type, "R")) {
+    name(seq_len(lss_ranking_positions(q)))
+  } else {
+    c(if (other && type %in% c("L", "!")) name("other"),
+      if (identical(type, "O")) name("comment"),
+      if (identical(type, "|")) name("filecount"))
+  }
+  c(q$code, fields)
+}
+
+#' The names a condition uses
+#'
+#' The variables a condition names, whatever its form: written by the
+#' condition editor (`Q.NAOK == "1"`) or typed by hand
+#' (`Q == 1 and is_empty(R)`, `count(Q, R) > 1`). The rules follow the
+#' tokenizer of the Expression Manager of LimeSurvey 7.14.0
+#' (`application/helpers/expressions/em_core_helper.php`, l. 121-139):
+#' * The strings are set aside first, so that nothing inside one is read:
+#'   between double or between single quotes, a backslash escaping the
+#'   next character. A single quote between two letters (`'l'avis'`) does
+#'   not end a string unless a word operator follows it (`'a'and'b'`), as
+#'   in LimeSurvey (`RDP_REGEX_INNER_APOSTROPHE`, l. 38).
+#' * A name is a word `[A-Za-z_][A-Za-z0-9_]*` that does not follow a
+#'   letter, a digit, `_`, `.` or `:`: not the end of a number such as
+#'   `1e5`, not an attribute after a dot, not a field of the participant
+#'   table after `TOKEN:`. A suffix such as `.NAOK`, `.value` or `.shown`
+#'   is left out: the name is the word before it. A name read through an
+#'   attribute LimeSurvey knows before the question is asked (`.qid`,
+#'   `.question`, `.relevanceStatus` and the like) reads no answer and is
+#'   not returned.
+#' * `that.Q` names the question `Q` (`that.Q.NAOK`, `that.Q.sq_X.NAOK`;
+#'   `GetAllVarNamesForQ()`, em_manager_helper.php).
+#' * A word followed by `(` (spaces allowed) is a function, never a name.
+#'   The word operators and constants (`and`, `or`, `not`, `lt`, `le`,
+#'   `eq`, `ne`, `gt`, `ge`, `true`, `false`, `null`) and the references
+#'   to the question itself (`self`, `that`, `this`) are skipped, in any
+#'   case.
+#'
+#' Every name is returned, whether the survey has it or not: the caller
+#' keeps those it knows.
+#'
+#' @param expr A condition (only its first element is read).
+#' @return The names, each once, in the order they appear; `character(0)`
+#'   for `NULL`, `NA` or a condition without a name.
+#' @keywords internal
+#' @noRd
+lss_condition_refs <- function(expr) {
+  if (is.null(expr) || length(expr) == 0L || is.na(expr[1])) {
+    return(character(0))
+  }
+  strings <- paste0(
+    "\"(?:[^\"\\\\]|\\\\.)*\"",
+    "|'(?:[^'\\\\]|\\\\.",
+    "|(?<=\\p{L})'(?=\\p{L})(?!(?i:and|or|eq|ne|lt|le|gt|ge)\\b))*'"
+  )
+  s <- gsub(strings, " ", as.character(expr[1]), perl = TRUE)
+  s <- gsub("(?<![A-Za-z0-9_.:])(?i:that)\\.(?=[A-Za-z_])", " ", s,
+            perl = TRUE)
+  word <- "[A-Za-z_][A-Za-z0-9_]*+"
+  hits <- regmatches(s, gregexpr(
+    paste0("(?<![A-Za-z0-9_.:])", word, "(?:\\.", word, ")*+(?!\\s*\\()"),
+    s, perl = TRUE
+  ))[[1]]
+  words <- sub("\\..*$", "", hits)
+  # The part after the last dot is the attribute read. LimeSurvey knows
+  # these before the question is asked: they read no answer
+  # (_GetVarAttribute(), em_manager_helper.php, l. 9583-9855).
+  attr <- ifelse(grepl(".", hits, fixed = TRUE), sub("^.*\\.", "", hits), "")
+  static <- c("sgqa", "mandatory", "qid", "gid", "grelevance", "question",
+              "readWrite", "relevance", "rowdivid", "type", "qcode", "gseq",
+              "qseq", "ansList", "scale_id", "onlynum", "jsName", "varName",
+              "relevanceStatus")
+  skip <- c("and", "or", "not", "lt", "le", "eq", "ne", "gt", "ge",
+            "true", "false", "null", "self", "that", "this")
+  unique(words[!attr %in% static & !tolower(words) %in% skip])
+}
+
+#' Flag the filters that name a variable not yet asked
+#'
+#' The reviewer almost always reads such a filter as a design bug: the
+#' answer is not yet collected when the filter is evaluated. The names of
+#' a condition come from `lss_condition_refs()`, whatever its form, and
+#' are resolved against the names of the Expression Manager
+#' (`lss_condition_names()`), so a filter on a subquestion of an earlier
+#' question does not trigger a false positive. A name the index does not
+#' hold is skipped. Four places are read, each with its own message, all
+#' under the check `forward_filter_reference`:
+#' * the condition of a group: a name owned by a question of the group or
+#'   of a later group (for a group without a question: by the next
+#'   question or a later one);
+#' * the condition of a question: a name owned by the question or a later
+#'   one;
+#' * the array filters of a question (`array_filter` and
+#'   `array_filter_exclude`, read by `lss_array_filter_sources()`): a
+#'   source that is the code of the question or of a later one. A source
+#'   that names no question is skipped;
+#' * the condition of a subquestion: a name owned by a later question. A
+#'   name of its own question, another row for example, is not reported:
+#'   LimeSurvey updates the page while the respondent answers.
+#' One finding per name and per condition; the two array filters of a
+#' question count as one.
 #'
 #' @keywords internal
 #' @noRd
 lss_audit_forward_refs <- function(findings, model) {
-  # Build position index. Each variable code (question or subquestion)
-  # is mapped to the display order of the FIRST question that owns
-  # it. Subquestions inherit their parent's position so a filter on
-  # `Q1_SQ1` at Q2 reads as backward (correct).
+  # Position index: each name a condition can use is mapped to the
+  # display order of the question that owns it. The first owner keeps
+  # the name, as in LimeSurvey (`qcode2sgqa`, em_manager_helper.php).
   position <- list()
+  codes <- character(0)
   pos <- 0L
   for (group in model$groups) {
     for (q in group$questions) {
       pos <- pos + 1L
-      position[[q$code]] <- pos
-      if (!is.null(q$subquestions)) {
-        for (s in q$subquestions) {
-          position[[s$code]] <- pos
-          position[[paste0(q$code, "_", s$code)]] <- pos
-        }
+      codes <- c(codes, as.character(q$code))
+      for (nm in lss_condition_names(q)) {
+        if (is.null(position[[nm]])) position[[nm]] <- pos
       }
+    }
+  }
+  # The names among `refs` owned at position `from` or after it.
+  owned_from <- function(refs, from) {
+    refs[vapply(refs, function(nm) {
+      p <- position[[nm]]
+      !is.null(p) && p >= from
+    }, logical(1))]
+  }
+  report <- function(refs, location, fmt) {
+    for (nm in refs) {
+      findings$add("error", "forward_filter_reference", location,
+                   NA_character_, sprintf(fmt, nm))
     }
   }
 
   pos <- 0L
   for (group in model$groups) {
+    # The first question of the group, or the next question for a group
+    # without one, is at `pos + 1`.
+    if (lss_has_condition(group$relevance)) {
+      report(
+        owned_from(lss_condition_refs(group$relevance), pos + 1L),
+        lss_locate("Group", lss_first_label(group$names, model$languages)),
+        paste0("Group filter references variable '%s', ",
+               "which is asked in this group or after it.")
+      )
+    }
     for (q in group$questions) {
       pos <- pos + 1L
-      rel <- q$relevance
-      if (is.null(rel) || is.na(rel) || !nzchar(rel) || identical(rel, "1")) next
-
-      # Extract every variable code referenced via `X.NAOK`.
-      matches <- regmatches(
-        rel, gregexpr("\\b([A-Za-z][A-Za-z0-9_]*)\\.NAOK\\b", rel, perl = TRUE)
-      )[[1]]
-      refs <- unique(sub("\\.NAOK$", "", matches))
-      for (ref in refs) {
-        ref_pos <- position[[ref]]
-        if (is.null(ref_pos)) next  # Unknown ref: could be a calc
-                                    # field or unsupported construct.
-        if (ref_pos >= pos) {
-          findings$add(
-            "error", "forward_filter_reference",
-            lss_locate("Question", q$code), NA_character_,
-            sprintf(
-              "Filter references variable '%s' (item %d), which is not asked before this question (item %d).",
-              ref, ref_pos, pos
-            )
-          )
-        }
+      qloc <- lss_locate("Question", q$code)
+      if (lss_has_condition(q$relevance)) {
+        report(owned_from(lss_condition_refs(q$relevance), pos), qloc,
+               paste0("Filter references variable '%s', ",
+                      "which is not asked before this question."))
+      }
+      src <- lss_array_filter_sources(q)
+      src <- unique(c(src$shown, src$hidden))
+      report(owned_from(src[src %in% codes], pos), qloc,
+             paste0("Array filter names question '%s', ",
+                    "which is not asked before this question."))
+      for (s in q$subquestions) {
+        if (!lss_has_condition(s$relevance)) next
+        report(
+          owned_from(lss_condition_refs(s$relevance), pos + 1L),
+          lss_locate("Subquestion", paste0(q$code, " / ", s$code)),
+          paste0("Subquestion filter references variable '%s', ",
+                 "which is asked after its question.")
+        )
       }
     }
   }

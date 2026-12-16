@@ -148,7 +148,7 @@ lss_margin_side_in <- 0.98
 #' empty band. It depends ONLY on the page orientation (never on the
 #' language count): portrait fits 6.30 in, A4 landscape 9.72 in, A3
 #' landscape 14.56 in. `"auto"` resolves to portrait, matching
-#' [lss_render_section_props()].
+#' `lss_render_section_props()`.
 #'
 #' Anchored on the canonical 6.30 in portrait width (the theme default)
 #' plus the page-width delta of the wider format, so the portrait number
@@ -234,12 +234,15 @@ lss_build_header <- function(theme, header_titles = character(0)) {
     color = theme$color_muted
   )
   right_align <- officer::fp_par(text.align = "right")
-  pars <- lapply(header_titles, function(t) {
+  # The titles come in the order of the languages: each line declares its
+  # language (theme$lang_tags, when the theme has them).
+  langs <- names(theme$lang_tags)
+  pars <- lapply(seq_along(header_titles), function(k) {
+    t <- header_titles[[k]]
     if (is.null(t) || is.na(t) || !nzchar(trimws(t))) return(NULL)
-    officer::fpar(
-      officer::ftext(lss_truncate_title(t), prop = muted),
-      fp_p = right_align
-    )
+    run <- officer::ftext(lss_truncate_title(t), prop = muted)
+    if (k <= length(langs)) run <- lss_proofing_run(run, theme, langs[[k]])
+    officer::fpar(run, fp_p = right_align)
   })
   pars <- Filter(Negate(is.null), pars)
   if (length(pars) == 0L) return(NULL)
@@ -250,12 +253,12 @@ lss_build_header <- function(theme, header_titles = character(0)) {
 #' @keywords internal
 #' @noRd
 lss_build_footer <- function(theme) {
-  # Two points larger than the running header (size_meta) so the X/Y page
-  # counter stays legible -- 9 pt read a touch small for the footer, 10 pt
-  # gives it presence without competing with the body.
+  # One size for the running header, the footer and its X/Y page counter:
+  # theme$size_meta (base_size - 2), as in render_questionnaire(), so that
+  # the two documents of a survey match.
   muted <- officer::fp_text(
     font.family = theme$font_body,
-    font.size = theme$size_meta + 2L,
+    font.size = theme$size_meta,
     color = theme$color_muted
   )
   officer::block_list(

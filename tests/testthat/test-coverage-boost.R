@@ -95,8 +95,9 @@ test_that("a render with authors, description, admin/privacy and item headings s
     list(name = "Plain Author", affiliation = "", orcid = "")
   )
 
-  expect_no_error(
-    render_questionnaire(
+  # show_technical_attrs is deprecated: the call warns and renders.
+  expect_warning(
+    render_documentation(
       lss_cached(path), out, chrome_lang = "en",
       logo = logo,
       authors = authors,
@@ -104,7 +105,8 @@ test_that("a render with authors, description, admin/privacy and item headings s
       show_admin_settings = TRUE, show_privacy_settings = TRUE,
       show_item_heading = TRUE, show_audit = TRUE,
       show_technical_attrs = TRUE, show_raw_filter = TRUE
-    )
+    ),
+    class = "lssdoc_deprecated"
   )
   s <- officer::docx_summary(officer::read_docx(out))
   txt <- paste(s$text[!is.na(s$text)], collapse = " | ")

@@ -1,6 +1,6 @@
 # Shared fixtures, parsed once per session.
 #
-# `demo_survey.lss` is 367 KB, 47 questions and four languages: parsing it
+# `demo_survey.lss` is 377 KB, 48 questions and four languages: parsing it
 # costs a couple of seconds, and three quarters of the files here open the
 # same file. Parse each shipped example once and hand out the cached object.
 # R copies on modification, so a test that edits what it gets never touches
@@ -49,6 +49,42 @@ small_lss <- function(languages = c("fr", "de")) {
     suppressMessages(write_lss(spec, file))
     hit <- read_lss(file)
     unlink(file)
+    lss_fixture_cache[[key]] <- hit
+  }
+  hit
+}
+
+# The demo survey rendered by render_documentation(), once per set of
+# arguments for the whole run: the path of the .docx. A render of the demo
+# costs minutes, and many tests read the very same document. The key is the
+# arguments as the test writes them, less those equal to their documented
+# default (`template = "cards"`, `show_audit = TRUE`, `chrome_lang = NULL`):
+# any other value has a render of its own, even one that draws the same page
+# ("A4-landscape" and "auto" in the cards). With `from_path = TRUE` the demo
+# goes in by its path, as in a test of that route, and not parsed. The file
+# is a plain tempfile() that lives for the run: a test only reads it, and
+# never deletes it.
+demo_docx <- function(..., from_path = FALSE) {
+  args <- list(...)
+  defaults <- formals(render_documentation)
+  choices <- c("template", "layout", "page_format", "variable_names")
+  is_default <- vapply(names(args), function(a) {
+    d <- tryCatch(eval(defaults[[a]]), error = function(e) NA)
+    if (a %in% choices) d <- d[1]
+    identical(args[[a]], d)
+  }, logical(1))
+  args <- args[!is_default]
+  args <- args[order(names(args))]
+  key <- paste0("demo_docx:", from_path, ":", rlang::hash(args))
+  hit <- lss_fixture_cache[[key]]
+  if (is.null(hit) || !file.exists(hit)) {
+    input <- if (from_path) {
+      system.file("extdata", "demo_survey.lss", package = "lssdoc")
+    } else {
+      demo_lss()
+    }
+    hit <- tempfile(fileext = ".docx")
+    do.call(render_documentation, c(list(input, hit), args))
     lss_fixture_cache[[key]] <- hit
   }
   hit

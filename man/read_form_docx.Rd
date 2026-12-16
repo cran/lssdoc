@@ -38,6 +38,9 @@ of a table (pasting a block makes Word merge two tables).
 trailing colon, against the labels of all five chrome languages, so a
 French author can fill an English template. Only the first line of a key
 cell is read: the muted hints under the key are ignored.
+\item a no-break space reads as a space in a key, a code, a filter and a
+reserved word. In a text or a label it is kept as typed, so the
+spaces Word puts before \verb{?} and \code{:} in French reach the survey.
 \item a value cell holds one value per line, where a line is a paragraph or a
 soft return (Enter or Shift+Enter). Options, rows and columns are read as
 \code{code = label}, or as a bare label that gets auto-numbered; the reserved
@@ -45,19 +48,31 @@ word (\code{Other}, \code{Autre}, \code{Sonstiges}, \code{Otro}, \code{Altro}) a
 left of \code{=} is the native other option.
 \item the Type cell carries the kind code (\code{single}, \code{array5}, ...); a
 localized type label is accepted only when it names exactly one kind.
-\item \code{Mandatory} takes the yes/no words of any language (and \code{y}/\code{n},
-\code{true}/\code{false}, \code{1}/\code{0}); blank means no. The \code{Filter} cell takes the
-mini-language of \code{\link[=lss_spec]{lss_spec()}} (\code{Q1 = 1}, \verb{Q2 in [1, autre]},
-\code{count(Q3) >= 2}); its keywords are matched whatever Word capitalized,
-and the case of a question or answer code is never changed.
+\item \code{Mandatory} and \code{Encrypted} take the yes/no words of any language (and
+\code{y}/\code{n}, \code{true}/\code{false}, \code{1}/\code{0}); blank means no. A form written by
+an earlier version of lssdoc has no \code{Encrypted} row and reads as not
+encrypted. The \code{Filter} cell takes the
+mini-language of \code{\link[=lss_spec]{lss_spec()}} (\code{Q1 = 1}, \code{Q1 != 2}, \verb{Q2 in [1, autre]},
+\code{count(Q3) >= 2}, \code{Q3[A] = Y}), a not-equal sign reading as \code{!=}; its
+keywords are matched whatever Word capitalized, and the case of a
+question or answer code is never changed.
 \item when the survey declares several languages, every localizable key is
 suffixed with a language code -- \code{Wording [fr]}, \code{Wording [en]} -- and
 every declared language must supply every text.
+\item the \code{Settings} cell of a question holds its other LimeSurvey attributes,
+one per line: \code{name = value}, or \code{name[fr] = value} for an attribute
+LimeSurvey stores per language, which then needs a line per declared
+language. The value is read as written, the spaces around \code{=} trimmed,
+and may be empty. A name given twice, a language suffix on an attribute
+that takes none and \code{min_answers} where the question has a row for it
+are refused. Any well-formed name is accepted.
 \item the file must carry the custom document property
 \code{lssdoc-template-version}: it is the reader's proof that the document
-agreed to this contract. Tracked changes, content controls, merged cells,
-a third column, a nested table and Word's automatic list numbering are
-each refused with a classed error naming the block and the field.
+agreed to this contract. The versions 1 (lssdoc 0.3.0) and 2 are read.
+A later version is refused, with the advice to update lssdoc. Tracked
+changes, content controls, merged cells, a third column, a nested
+table and Word's automatic list numbering are each refused with a
+classed error naming the block and the field.
 }
 
 Errors carry the class \code{lssdoc_bad_form} plus one leaf class

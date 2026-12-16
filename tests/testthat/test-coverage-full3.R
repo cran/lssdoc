@@ -28,8 +28,8 @@ test_that("cover page renders admin and privacy settings when requested", {
   lss <- demo_lss()
 
   # Admin settings live on survey_language_settings (alias / end URL /
-  # end URL description) and surveys (active). Inject them on every row
-  # so the primary-language lookup finds them.
+  # end URL description). Inject them on every row so the
+  # primary-language lookup finds them.
   ls <- lss$survey_language_settings
   ls$surveyls_alias <- "PILOT-2026"
   ls$surveyls_url <- "https://example.org/thanks"
@@ -37,9 +37,8 @@ test_that("cover page renders admin and privacy settings when requested", {
   lss$survey_language_settings <- ls
 
   sv <- lss$surveys
-  sv$active <- "Y"
   sv$anonymized <- "Y"
-  sv$save <- "Y"
+  sv$allowsave <- "Y"
   sv$datestamp <- "Y"
   sv$ipaddr <- "N"
   sv$refurl <- "N"
@@ -47,7 +46,7 @@ test_that("cover page renders admin and privacy settings when requested", {
 
   out <- tempfile(fileext = ".docx")
   expect_no_error(
-    render_questionnaire(
+    render_documentation(
       lss, out,
       languages             = c("en", "fr"),
       template              = "table",
@@ -81,7 +80,7 @@ test_that("table template renders the full demo across four languages", {
 
   out <- tempfile(fileext = ".docx")
   expect_no_error(
-    render_questionnaire(
+    render_documentation(
       lss, out,
       languages        = langs,
       template         = "table",

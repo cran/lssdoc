@@ -8,7 +8,7 @@
 \description{
 \if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
 
-Turn a 'LimeSurvey' '.lss' survey export into a publication-quality questionnaire document in Word ('.docx') or PDF, with up to four of the survey's own languages side by side. Every label the package adds around that content -- column headers, type names, the audit section -- is written in English, French, German, Spanish or Italian, whatever the survey languages are. A rule-based audit flags missing translations, forward filter references, duplicate codes, array-scale inconsistencies and orphan structural references. Questionnaires travel the other way too: describe one in R, or fill in a Word form, and write a '.lss' file ready to import. Meant for the people who work on questionnaires -- researchers, methodologists, ethics committees, translators and reviewers -- and fully local: the source file is the only input, and no questionnaire content is uploaded to a third-party service.
+Turn a 'LimeSurvey' '.lss' survey export into publication-quality documents in Word ('.docx') or PDF: the questionnaire as a respondent reads it, in one language, and its full documentation, with the variable, the type and the filter of every question and up to four of the survey's own languages side by side. Every label the package adds around that content -- column headers, type names, the audit section -- is written in English, French, German, Spanish or Italian, whatever the survey languages are. A rule-based audit flags missing translations, forward filter references, duplicate codes, array-scale inconsistencies and orphan structural references. Questionnaires travel the other way too: describe one in R, or fill in a Word form, and write a '.lss' file ready to import. Meant for the researchers and survey methodologists who build questionnaires; the documents it produces can go as they are to ethics committees, translators and reviewers. Fully local: the source file is the only input, and no questionnaire content is uploaded to a third-party service.
 }
 \section{Example surveys}{
 
@@ -18,7 +18,8 @@ the \emph{Get started} vignette without supplying their own LimeSurvey
 export:
 \itemize{
 \item \code{demo_survey.lss} -- a clean, synthetic four-language survey
-(English, French, German, Spanish) with quotas and a consent block:
+(English, French, German, Spanish) with quotas, a consent block and
+conditions on a group, a question and subquestions:
 \code{system.file("extdata", "demo_survey.lss", package = "lssdoc")}.
 \item \code{audit_demo.lss} -- a deliberately flawed survey seeded with every
 anomaly \code{\link[=audit_lss]{audit_lss()}} detects:
